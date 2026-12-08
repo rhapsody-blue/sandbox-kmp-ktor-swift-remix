@@ -9,7 +9,7 @@
 
 A task management demo with the same CRUD features and a similar (simple) UI as `sandbox-swift`, `sandbox-swift-axum`, and `sandbox-bun-hono-react-router`, built on Kotlin Multiplatform:
 
-- `shared/`: KMP library (jvm, iosArm64, iosSimulatorArm64, js) with the task model, validation, and the `TaskApi` interface. Used by the server (JVM), the iOS app (Swift export), and the web app (Kotlin/JS).
+- `shared/`: KMP library (jvm, iosArm64, iosSimulatorArm64, js) with the task model, request bodies, validation, and the API client (`TaskApi`, `HttpTaskApi`, `InMemoryTaskApi`). Used by the server (JVM), the iOS app (Swift export), and the web app (Kotlin/JS).
 - `presentation/`: KMP library (jvm, iOS) with the screen state logic (androidx `ViewModel` + `StateFlow`). The iOS app uses it now; a future Android app can use it as is.
 - `server/`: Ktor API (JVM). PostgreSQL comes in Phase 2.
 - `web/`: Remix 3 web app (server-rendered, plain forms). An npm project outside the Gradle build that imports `shared`'s Kotlin/JS output.
@@ -21,7 +21,7 @@ A task management demo with the same CRUD features and a similar (simple) UI as 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Toolchain, scaffold, Compose, and checks of the risky integrations (iOS state logic in Kotlin, Kotlin/JS from Remix, Remix 3 basics, `<dialog>`, Gradle in container and host) | Done |
-| 1 | `shared` (model, validation, HTTP client) and `presentation` (list, detail, form ViewModels) | |
+| 1 | `shared` (model, validation, HTTP client) and `presentation` (list, detail, form ViewModels) | Done |
 | 2 | Task CRUD API (Ktor, Exposed, Flyway, PostgreSQL) | |
 | 3 | Web app (Remix 3) | |
 | 4 | iOS app (SwiftUI) | |
@@ -41,7 +41,7 @@ Specs shared with the other sandboxes:
 | Kotlin | 2.5.0 | Swift export is Beta in 2.5 |
 | Gradle | 9.9.3 (wrapper, SHA-256 pinned) | JDK 21 (Temurin) on the host and in the container |
 | kotlinx.coroutines / kotlinx.serialization | 1.11.0 / 1.13.0 | |
-| Ktor | 3.6.2 | server (Netty) and client (Js engine for now) |
+| Ktor | 3.6.2 | server (Netty); client engines: Java (JVM), Darwin (iOS), Js |
 | androidx.lifecycle (KMP) | 2.11.1 | `ViewModel`, `viewModelScope` |
 | Remix | 3.4.0 | Node 24 in the container |
 | Tailwind CSS | 4.3.5 | standalone CLI, no PostCSS |
@@ -61,10 +61,22 @@ Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions
 
 ## Kotlin modules
 
-- `shared/src/commonMain`: `TaskItem` (named so it doesn't clash with Swift's `Task`), `TaskStatus`, `ValidationIssue`, `TaskValidator`, `ApiError` (sealed), `TaskApi`, `InMemoryTaskApi`.
+- `shared/src/commonMain` (one package, `com.example.taskmanager.shared`, so Swift sees flat names):
+  - `TaskItem.kt`: `TaskItem` (named so it doesn't clash with Swift's `Task`) and `TaskStatus` (wire values `TODO` / `IN_PROGRESS` / `DONE`, `label`).
+  - `TaskRequests.kt`: `CreateTaskRequest` (a `null` description is left out: the API rejects `null` on create) and `UpdateTaskRequest` with `Patch.Unchanged` / `Patch.Set(value)` fields, so "not sent" and "set to `null`" (clears the description) differ. Both build their JSON with `toJson()`.
+  - `Validation.kt`: `ValidationIssue` and `TaskValidator.issues(title, description, titleRequired)`, the API's rules and messages (title trimmed, 1–200 code points; description not trimmed, at most 2000 code points).
+  - `ApiError.kt`: sealed `ApiError` (`Validation(issues)`, `NotFound`, `Http(status, apiMessage)`, `Transport`, `Decoding`) with `isRetryable` and `userMessage` (the sandbox-swift-axum wording; 5xx bodies are never shown). `userMessageOf(error)` covers non-`ApiError` failures; it is a function because Swift export can't have a `Throwable` extension and a member both named `userMessage`.
+  - `TaskApi.kt`: the interface (`list`, `get`, `create`, `update`, `delete`; ids are strings). Every method is `@Throws(ApiError, CancellationException)`.
+  - `HttpTaskApi.kt`: `HttpTaskApi(baseUrl, client = HttpClient())`, `baseUrl` including `/api`. It maps 400 with `issues` → `Validation`, 404 → `NotFound`, other statuses → `Http` (with the body's `error`), failed requests → `Transport` and unreadable 2xx bodies → `Decoding` (only exception class names, never URLs or bodies). `HttpClient()` picks the platform's engine from the target's dependencies.
+  - `TaskJson.kt`: `TaskJson` (ignore unknown keys, absent fields take defaults). `InMemoryTaskApi.kt`: the API's behavior in memory (validation, 404s, newest first; timestamps advance 1 ms per change), with optional sample tasks.
+- Tests (`shared/src/commonTest`, run on jvm, js, and iosSimulatorArm64): validation (blank, code points, limits), JSON (unknown keys, defaults, `null` vs. absent), `HttpTaskApi` against Ktor's `MockEngine` (requests and every error class), `InMemoryTaskApi`. `shared/src/jsTest` covers the JS surface.
 - `shared/src/iosMain/SwiftNames.kt`, `presentation/src/iosMain/SwiftNames.kt`: Swift-only aliases (see Swift export below).
 - `shared/src/jsMain/JsExports.kt`: the whole JS surface (see Kotlin/JS below).
-- `presentation/src/commonMain`: `TaskListViewModel` (`TaskListUiState` sealed interface: `Loading` / `Empty` / `Loaded` / `Failed`; `alert`), `TaskFormViewModel` (`TaskFormState`), and `clearViewModel(viewModel)`.
+- `presentation/src/commonMain`: ViewModels over a `TaskApi`. Each exposes `StateFlow`s, starts work in `viewModelScope`, and has a `suspend fun refresh()` for pull-to-refresh. Texts follow sandbox-swift-axum.
+  - `TaskListViewModel`: `TaskListUiState` (`Loading` / `Empty` / `Loaded(tasks, refreshError)` / `Failed(message, canRetry)`); a failed reload keeps the tasks and sets `refreshError`. `delete(id)` removes the row without reloading (an already deleted task counts as deleted) or sets `deleteError`.
+  - `TaskDetailViewModel(api, id, initial)`: `TaskDetailUiState` (`Loading` / `Loaded(task)` / `NotFound` / `Failed`); `initial` shows at once; a failed refresh keeps the task. `taskSaved(task)` takes the edit form's result. `delete()` sets `isDeleted` (the screen closes) or `deleteError`.
+  - `TaskFormViewModel(api, task)`: create (`task == null`) or edit. `TaskFormState` holds the fields, per-field errors, `formError`, `isSubmitting`, and `savedTask` (the form closes when set). `submit()` trims, validates with `TaskValidator` first, then creates (empty description left out) or updates all three fields (empty description cleared); API issues go to their fields and other paths to `formError`. `navigationTitle` / `subtitle` / `submitLabel` / `statuses` for the views.
+  - `clearViewModel(viewModel)` for Swift (see below). Tests use `FakeTaskApi` (fails the next call on demand) with `Dispatchers.Main` set to an unconfined test dispatcher.
 - `server/`: `Application.kt` (`main` reads `PORT`, default 3011; `Application.module()` installs JSON and StatusPages: unknown `/api/*` → 404 `{"error":"Not Found"}`, uncaught exceptions → 500 `{"error":"Internal Server Error"}` with only the exception class logged). Tests use Ktor's `testApplication`.
 
 ## iOS and Swift export
@@ -72,12 +84,14 @@ Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions
 - `presentation` has `xcodeIntegration {}`; the Xcode pre-build script runs `./gradlew :presentation:embedSwiftExportForXcode`, which also exports `shared` (an `api` dependency) as the Swift module `Shared`. `ENABLE_USER_SCRIPT_SANDBOXING = NO` is required. `ios/TaskManager.xcodeproj` is generated by XcodeGen and not committed.
 - SwiftUI bridge per screen: a `@MainActor @Observable` model owns the Kotlin ViewModel, mirrors each `StateFlow` in `.task {}` with `for try await value in flow.asAsyncSequence()`, and calls `clearViewModel(viewModel:)` from an `isolated deinit` (Swift has no `ViewModelStoreOwner`). Views switch over `state.sealedType()` exhaustively; each case's payload is `.value`.
 - Text fields own their text in SwiftUI `@State` and push changes with `.onChange` to the ViewModel's setters. Don't bind a `TextField` straight to a Kotlin `StateFlow`.
+- Swift export makes every Kotlin class non-Sendable, so awaiting a ViewModel's `suspend fun` (a nonisolated `async` function) from the main actor fails with "sending ... risks causing data races". `ios/TaskManager/KotlinSendable.swift` declares the ViewModels `@retroactive @unchecked Sendable` (their state is in `StateFlow`s and their work runs on the main dispatcher). Only ViewModels belong there. `NonisolatedNonsendingByDefault` in the app doesn't help: the generated module is compiled separately.
+- `shared`'s `api` dependencies (coroutines, serialization, Ktor client) are exported to Swift too. A name clash between them and our code breaks the generated Swift (as the `Throwable.userMessage` extension did), so check `make ios-build` after changing public Kotlin API.
 - Swift export pitfalls: a Kotlin property named `description` is silently dropped (it clashes with Swift's `description`), so iOS code reads `descriptionText` from the `iosMain` aliases. Kotlin classes are not `Sendable`. `kotlin.time.Instant` is exported as a class, enums as Swift enums, `suspend` functions as `async throws`.
 
 ## Kotlin/JS and the web app
 
 - `shared`'s `js` target builds a Node ES module library with TypeScript declarations (`task-manager-shared.mjs` / `.d.mts`, ES2020). `:shared:exportToWeb` syncs it to `web/vendor/shared` (gitignored), and `web/package.json` maps it to the subpath import `#shared`. No npm install is needed after rebuilding, and `node --watch` restarts the server when it changes.
-- `JsExports.kt` keeps the JS surface small and JS-friendly: `JsTask` (strings instead of `Instant`, `status` plus `statusLabel`), `JsTaskApi` (its `suspend` methods become `Promise`-returning methods), `validateTask`, `fetchHealth` (Ktor client, Js engine), and `JsApiError` (an `Error` subclass with `kind` `"notFound"` / `"validation"` / `"http"` / `"transport"`, `issues`, `status`; check it with `instanceof`). Don't `@JsExport` common types directly: `List` and `Instant` don't map well.
+- `JsExports.kt` keeps the JS surface small and JS-friendly: `createHttpTaskApi(baseUrl)` / `createInMemoryTaskApi(sampleData)` return a `JsTaskApi` (its `suspend` methods become `Promise`-returning methods; `update(id, title, description, status)` sets all three fields), `JsTask` (strings instead of `Instant`, `status` plus `statusLabel`), `taskStatuses()`, `validateTask`, `fetchHealth`, and `JsApiError` (an `Error` subclass with `kind` `"validation"` / `"notFound"` / `"http"` / `"transport"` / `"decoding"`, `issues`, `status`, `userMessage`, `retryable`; check it with `instanceof`). Don't `@JsExport` common types directly: `List` and `Instant` don't map well.
 - `web/` follows the `remix new` layout: `app/routes.ts` (route contract), `app/router.ts` (middleware: static files, form data, method override, render; `defaultHandler` returns a plain 404), `app/actions/` (controllers and pages), `app/data/task-api.ts` (the `shared` API instance and `API_URL`). The installed Remix docs are the reference: `web/node_modules/remix/INDEX.md`, and the skill in `web/.agents/skills/remix/SKILL.md`.
 - Pages are plain server-rendered HTML with no browser script: forms post and redirect (303), validation failures re-render with 422, `DELETE` comes from a hidden `_method` field. The Remix browser runtime is left out on purpose: once `run()` boots, form posts become in-place frame navigations and an open `<dialog>` stays open over the updated page. Add it only together with a `clientEntry` that needs it.
 - Confirmations use a native `<dialog>` opened and closed with Invoker Commands (`commandfor` / `command="show-modal"` / `"close"`), no JavaScript.

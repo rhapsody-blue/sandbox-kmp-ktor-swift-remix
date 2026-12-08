@@ -14,7 +14,7 @@ app, and a Remix 3 web app.
 | `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
 | `openapi/openapi.yaml` | API contract, served by Swagger UI |
 
-Status: Phase 0 (scaffold and integration checks). The web and iOS shells use
+Status: Phase 1 (shared code and screen logic). The web and iOS shells use
 in-memory sample tasks; the task API comes in Phase 2.
 
 ## Requirements

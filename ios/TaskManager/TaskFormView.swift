@@ -9,7 +9,7 @@ final class TaskFormModel {
     private(set) var state: TaskFormState
 
     init(api: any TaskApi) {
-        viewModel = TaskFormViewModel(api: api)
+        viewModel = TaskFormViewModel(api: api, task: nil)
         state = viewModel.state.value
     }
 
@@ -41,6 +41,9 @@ struct TaskFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let error = model.state.formError {
+                    Text(error).foregroundStyle(.red)
+                }
                 Section {
                     TextField("e.g. Prepare project proposal", text: $title)
                         .onChange(of: title) { _, value in model.viewModel.setTitle(value: value) }
@@ -60,19 +63,19 @@ struct TaskFormView: View {
                     Text("Description")
                 }
             }
-            .navigationTitle("New task")
+            .navigationTitle(model.viewModel.navigationTitle)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create task") { model.viewModel.submit() }
+                    Button(model.viewModel.submitLabel) { model.viewModel.submit() }
                         .disabled(model.state.isSubmitting)
                 }
             }
             .task { await model.observe() }
-            .onChange(of: model.state.savedTaskId) { _, id in
-                if id != nil { dismiss() }
+            .onChange(of: model.state.savedTask != nil) { _, saved in
+                if saved { dismiss() }
             }
         }
     }

@@ -9,19 +9,19 @@ import SwiftUI
 final class TaskListModel {
     @ObservationIgnored let viewModel: TaskListViewModel
     private(set) var state: TaskListUiState
-    private(set) var alert: String?
+    private(set) var deleteError: String?
 
     init(api: any TaskApi) {
         viewModel = TaskListViewModel(api: api)
         state = viewModel.state.value
-        alert = viewModel.alert.value
+        deleteError = viewModel.deleteError.value
     }
 
     /// Runs until the surrounding SwiftUI `.task` is cancelled.
     func observe() async {
         async let state: Void = observeState()
-        async let alert: Void = observeAlert()
-        _ = await (state, alert)
+        async let deleteError: Void = observeDeleteError()
+        _ = await (state, deleteError)
     }
 
     private func observeState() async {
@@ -30,9 +30,9 @@ final class TaskListModel {
         } catch {}
     }
 
-    private func observeAlert() async {
+    private func observeDeleteError() async {
         do {
-            for try await value in viewModel.alert.asAsyncSequence() { alert = value }
+            for try await value in viewModel.deleteError.asAsyncSequence() { deleteError = value }
         } catch {}
     }
 
@@ -62,14 +62,14 @@ struct TaskListView: View {
                 model.viewModel.load()
                 await model.observe()
             }
-            .refreshable { model.viewModel.load() }
+            .refreshable { try? await model.viewModel.refresh() }
             .sheet(isPresented: $isCreating, onDismiss: { model.viewModel.load() }) {
                 TaskFormView(api: api)
             }
             .alert(
-                "Error", isPresented: .constant(model.alert != nil),
-                actions: { Button("OK", role: .cancel) { model.viewModel.dismissAlert() } },
-                message: { Text(model.alert ?? "") })
+                "Could not delete the task", isPresented: .constant(model.deleteError != nil),
+                actions: { Button("OK", role: .cancel) { model.viewModel.dismissDeleteError() } },
+                message: { Text(model.deleteError ?? "") })
     }
 
     @ViewBuilder private var content: some View {
@@ -101,7 +101,9 @@ struct TaskListView: View {
             ContentUnavailableView {
                 Label(failed.value.message, systemImage: "exclamationmark.triangle")
             } actions: {
-                Button("Retry") { model.viewModel.load() }
+                if failed.value.canRetry {
+                    Button("Retry") { model.viewModel.load() }
+                }
             }
         }
     }
