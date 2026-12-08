@@ -1,0 +1,78 @@
+package com.example.taskmanager.shared
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.accept
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Sends JSON requests to the API at [baseUrl] (including `/api`) and maps failures to [ApiError]s. */
+internal class ApiClient(baseUrl: String, private val client: HttpClient) {
+    private val baseUrl = baseUrl.trimEnd('/')
+
+    /** Sends the request and returns the body of a 2xx response. Other outcomes become [ApiError]s. */
+    suspend fun send(method: HttpMethod, path: String, body: JsonObject? = null, accessToken: String? = null): String {
+        val response: HttpResponse
+        val text: String
+        try {
+            response = client.request("$baseUrl/$path") {
+                this.method = method
+                accept(ContentType.Application.Json)
+                if (accessToken != null) bearerAuth(accessToken)
+                if (body != null) {
+                    contentType(ContentType.Application.Json)
+                    setBody(TaskJson.encodeToString(JsonObject.serializer(), body))
+                }
+            }
+            text = response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (!isTransportFailure(e)) throw e
+            // Only the exception type: messages can contain URLs or response data.
+            throw ApiError.Transport(e::class.simpleName ?: "request failed")
+        }
+        if (response.status.isSuccess()) return text
+
+        val error = try {
+            TaskJson.decodeFromString(ErrorBody.serializer(), text)
+        } catch (_: Exception) {
+            null
+        }
+        throw when (val status = response.status.value) {
+            400 if error?.issues != null -> ApiError.Validation(error.issues)
+            401 -> ApiError.Unauthorized(error?.error)
+            404 -> ApiError.NotFound()
+            else -> ApiError.Http(status, error?.error)
+        }
+    }
+
+    @Serializable
+    private class ErrorBody(val error: String? = null, val issues: List<ValidationIssue>? = null)
+}
+
+/** Decodes a 2xx body; a body that doesn't match the contract is [ApiError.Decoding]. */
+internal inline fun <reified T> decodeBody(text: String): T = try {
+    TaskJson.decodeFromString(text)
+} catch (e: SerializationException) {
+    throw ApiError.Decoding(e::class.simpleName ?: "decoding failed")
+} catch (e: IllegalArgumentException) {
+    throw ApiError.Decoding(e::class.simpleName ?: "decoding failed")
+}
+
+/**
+ * Whether [error], thrown while sending a request or reading its body, means the request didn't
+ * complete. Exceptions on every platform; on JS also `Error`, which Ktor's Js engine throws when
+ * `fetch` fails ("Fail to fetch").
+ */
+internal expect fun isTransportFailure(error: Throwable): Boolean

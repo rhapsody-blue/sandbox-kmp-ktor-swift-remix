@@ -53,6 +53,8 @@ class TokenKeys(secret: String) {
         .withAudience(AUDIENCE)
         .withIssuedAt(now)
         .withExpiresAt(now + ACCESS_TOKEN_TTL)
+        // A random id, so two tokens issued in the same second differ (clients compare them).
+        .withJWTId(Uuid.random().toString())
         .sign(algorithm)
 }
 

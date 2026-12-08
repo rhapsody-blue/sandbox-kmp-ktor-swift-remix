@@ -30,8 +30,9 @@ class JsTaskStatus(val value: String, val label: String)
 class JsValidationIssue(val path: String, val message: String)
 
 /**
- * [ApiError] for JavaScript. [kind] is `"validation"`, `"notFound"`, `"http"`, `"transport"`, or
- * `"decoding"`; [issues] is filled for `"validation"` and [status] for `"http"`.
+ * [ApiError] for JavaScript. [kind] is `"validation"`, `"unauthorized"`, `"notFound"`, `"http"`,
+ * `"transport"`, or `"decoding"`; [issues] is filled for `"validation"` and [status] for `"http"`.
+ * `"unauthorized"` with the generic session-expired [userMessage] means the session is over.
  */
 @JsExport
 class JsApiError(
@@ -72,13 +73,6 @@ class JsTaskApi internal constructor(private val api: TaskApi) {
     suspend fun delete(id: String): Unit = rethrowing { api.delete(id) }
 }
 
-/** @param baseUrl the API root including `/api`, e.g. `http://api:3011/api`. */
-@JsExport
-fun createHttpTaskApi(baseUrl: String): JsTaskApi = JsTaskApi(HttpTaskApi(baseUrl))
-
-@JsExport
-fun createInMemoryTaskApi(sampleData: Boolean): JsTaskApi = JsTaskApi(InMemoryTaskApi(sampleData))
-
 @JsExport
 fun taskStatuses(): Array<JsTaskStatus> = TaskStatus.entries.map { JsTaskStatus(it.name, it.label) }.toTypedArray()
 
@@ -99,12 +93,13 @@ suspend fun fetchHealth(baseUrl: String): String = rethrowing {
     }
 }
 
-private inline fun <T> rethrowing(block: () -> T): T = try {
+internal inline fun <T> rethrowing(block: () -> T): T = try {
     block()
 } catch (e: ApiError) {
     throw JsApiError(
         kind = when (e) {
             is ApiError.Validation -> "validation"
+            is ApiError.Unauthorized -> "unauthorized"
             is ApiError.NotFound -> "notFound"
             is ApiError.Http -> "http"
             is ApiError.Transport -> "transport"

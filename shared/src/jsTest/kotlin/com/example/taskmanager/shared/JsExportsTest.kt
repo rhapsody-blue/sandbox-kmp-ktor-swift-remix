@@ -6,9 +6,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class JsExportsTest {
+    private suspend fun tasks(): JsTaskApi {
+        val backend = createInMemoryBackend(sampleData = true)
+        return backend.connect(backend.signIn("alice@example.com", "password"))!!.tasks
+    }
+
     @Test
     fun updatesAllFieldsAndClearsTheDescription() = runTest {
-        val api = createInMemoryTaskApi(sampleData = true)
+        val api = tasks()
         val task = api.list().first { it.description != null }
         val updated = api.update(task.id, "Edited", null, "DONE")
         assertEquals("Edited", updated.title)
@@ -19,7 +24,7 @@ class JsExportsTest {
 
     @Test
     fun errorsBecomeJsApiErrors() = runTest {
-        val api = createInMemoryTaskApi(sampleData = true)
+        val api = tasks()
         val notFound = assertFailsWith<JsApiError> { api.get("missing") }
         assertEquals("notFound", notFound.kind)
         assertEquals("Task not found.", notFound.userMessage)
@@ -34,10 +39,7 @@ class JsExportsTest {
     fun statusesInDisplayOrder() {
         assertEquals(
             listOf("TODO" to "To do", "IN_PROGRESS" to "In progress", "DONE" to "Done"),
-            taskStatuses().map {
-                it.value to
-                    it.label
-            },
+            taskStatuses().map { it.value to it.label },
         )
     }
 }

@@ -5,6 +5,12 @@ sealed class ApiError(message: String) : Exception(message) {
     /** 400 with per-field issues. */
     class Validation(val issues: List<ValidationIssue>) : ApiError("Request validation failed")
 
+    /**
+     * 401: sign-in failed (with the API's message), or the session is over (no message, or the
+     * access token was refused after a refresh).
+     */
+    class Unauthorized(val apiMessage: String?) : ApiError(apiMessage ?: "Unauthorized")
+
     /** 404. */
     class NotFound : ApiError("Task not found")
 
@@ -22,13 +28,14 @@ sealed class ApiError(message: String) : Exception(message) {
         get() = when (this) {
             is Transport -> true
             is Http -> status >= 500
-            is Validation, is NotFound, is Decoding -> false
+            is Validation, is Unauthorized, is NotFound, is Decoding -> false
         }
 
     /** A short message for the UI. Only the API's own `error` text of a non-5xx response is shown verbatim. */
     val userMessage: String
         get() = when (this) {
             is Validation -> "Please fix the errors below."
+            is Unauthorized -> apiMessage ?: SESSION_EXPIRED_MESSAGE
             is NotFound -> "Task not found."
             is Http if status >= 500 -> "The server ran into a problem. Please try again."
             is Http -> apiMessage ?: "The request failed (HTTP $status)."
@@ -39,6 +46,9 @@ sealed class ApiError(message: String) : Exception(message) {
     companion object {
         /** For failures that are not [ApiError]s (bugs). */
         const val UNEXPECTED_MESSAGE: String = "An unexpected error occurred."
+
+        /** Shown on the sign-in screen after a session ends on its own (the refresh token was refused). */
+        const val SESSION_EXPIRED_MESSAGE: String = "Your session has expired. Please log in again."
     }
 }
 

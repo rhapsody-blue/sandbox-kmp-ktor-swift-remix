@@ -23,9 +23,11 @@ class HttpTaskApiTest {
             """"createdAt":"2026-12-08T00:00:00.000Z","updatedAt":"2026-12-08T00:00:00.000Z"}"""
 
     private val requests = mutableListOf<Pair<HttpRequestData, String>>()
+    private val tokens = FakeTokens()
 
     private fun api(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) = HttpTaskApi(
         "http://api.test/api/",
+        tokens,
         HttpClient(
             MockEngine { request ->
                 requests += request to request.body.toByteArray().decodeToString()
@@ -44,6 +46,56 @@ class HttpTaskApiTest {
         val (request, _) = requests.single()
         assertEquals(HttpMethod.Get, request.method)
         assertEquals("http://api.test/api/tasks", request.url.toString())
+    }
+
+    @Test
+    fun requestsCarryTheAccessToken() = runTest {
+        api { json("[]") }.list()
+        assertEquals("Bearer access-1", requests.single().first.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun aRefusedTokenIsRefreshedOnceAndTheRequestRetried() = runTest {
+        val tasks = api {
+            if (it.headers[HttpHeaders.Authorization] == "Bearer access-1") {
+                json("""{"error":"Invalid or expired access token"}""", HttpStatusCode.Unauthorized)
+            } else {
+                json("[$taskJson]")
+            }
+        }.list()
+        assertEquals(1, tasks.size)
+        assertEquals(listOf("access-1"), tokens.rejected)
+        assertEquals(
+            listOf("Bearer access-1", "Bearer access-2"),
+            requests.map { it.first.headers[HttpHeaders.Authorization] },
+        )
+    }
+
+    @Test
+    fun aRefusedFreshTokenEndsTheSession() = runTest {
+        val error = assertFailsWith<ApiError.Unauthorized> {
+            api { json("""{"error":"Invalid or expired access token"}""", HttpStatusCode.Unauthorized) }.list()
+        }
+        assertEquals(null, error.apiMessage)
+        assertEquals("Your session has expired. Please log in again.", error.userMessage)
+        assertEquals(listOf("access-2"), tokens.ended)
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun signedOutCallsFailWithoutARequest() = runTest {
+        tokens.token = null
+        assertFailsWith<ApiError.Unauthorized> { api { json("[]") }.list() }
+        assertEquals(0, requests.size)
+    }
+
+    @Test
+    fun aRefusedRefreshFailsWithoutRetrying() = runTest {
+        tokens.refreshed = null
+        assertFailsWith<ApiError.Unauthorized> {
+            api { json("""{"error":"Invalid or expired access token"}""", HttpStatusCode.Unauthorized) }.list()
+        }
+        assertEquals(1, requests.size)
     }
 
     @Test

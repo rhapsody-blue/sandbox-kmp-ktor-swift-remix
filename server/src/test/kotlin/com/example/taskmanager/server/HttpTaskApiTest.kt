@@ -2,25 +2,113 @@ package com.example.taskmanager.server
 
 import com.example.taskmanager.shared.ApiError
 import com.example.taskmanager.shared.CreateTaskRequest
+import com.example.taskmanager.shared.HttpAuthApi
 import com.example.taskmanager.shared.HttpTaskApi
+import com.example.taskmanager.shared.InMemoryTokenStorage
 import com.example.taskmanager.shared.Patch
 import com.example.taskmanager.shared.TaskStatus
+import com.example.taskmanager.shared.TokenManager
 import com.example.taskmanager.shared.UpdateTaskRequest
 import com.example.taskmanager.shared.ValidationIssue
-import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.request.bearerAuth
 import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
-/** shared's [HttpTaskApi] (what the web and iOS apps use) against the real routes and database. */
+/**
+ * shared's [HttpAuthApi], [TokenManager], and [HttpTaskApi] (what the web and iOS apps use) against
+ * the real routes and database.
+ */
 class HttpTaskApiTest {
-    private fun TestApp.api() = HttpTaskApi(
-        "http://localhost/api",
-        client.config { defaultRequest { bearerAuth(keys.signAccessToken(user.id)) } },
-    )
+    private class Session(val tokens: TokenManager, val storage: InMemoryTokenStorage, val tasks: HttpTaskApi)
+
+    private class MovableClock : Clock {
+        var offset = 0.minutes
+
+        override fun now(): Instant = Clock.System.now() + offset
+    }
+
+    private suspend fun TestApp.signIn(email: String = "alice@example.com", clock: Clock = Clock.System): Session {
+        val storage = InMemoryTokenStorage()
+        val tokens = TokenManager(HttpAuthApi("http://localhost/api", client), storage, clock)
+        tokens.signIn(email, PASSWORD)
+        return Session(tokens, storage, HttpTaskApi("http://localhost/api", tokens, client))
+    }
+
+    private suspend fun TestApp.api() = signIn().tasks
+
+    @Test
+    fun signInReturnsTheUser() = testApp {
+        val session = signIn()
+        val user = assertNotNull(session.tokens.user)
+        assertEquals("alice@example.com", user.email)
+        assertEquals(false, user.isAdmin)
+        assertEquals(user, session.tokens.refreshUser())
+        val error = assertFailsWith<ApiError.Unauthorized> {
+            TokenManager(
+                HttpAuthApi("http://localhost/api", client),
+                InMemoryTokenStorage(),
+            ).signIn("alice@example.com", "nope")
+        }
+        assertEquals("Try another email address or password.", error.userMessage)
+    }
+
+    @Test
+    fun usersSeeOnlyTheirTasks() = testApp {
+        createUser("bob@example.com")
+        val alice = signIn()
+        val bob = signIn("bob@example.com")
+        val task = alice.tasks.create(CreateTaskRequest("Alice's"))
+        assertEquals(emptyList(), bob.tasks.list())
+        assertFailsWith<ApiError.NotFound> { bob.tasks.get(task.id) }
+    }
+
+    @Test
+    fun anExpiringTokenIsRefreshedBeforeTheRequest() = testApp {
+        val clock = MovableClock()
+        val session = signIn(clock = clock)
+        val first = session.storage.session!!
+        clock.offset = 15.minutes
+        assertEquals(emptyList(), session.tasks.list())
+        val second = session.storage.session!!
+        assertNotEquals(first.accessToken, second.accessToken)
+        assertNotEquals(first.refreshToken, second.refreshToken)
+    }
+
+    @Test
+    fun aRefusedTokenIsRefreshedAndTheRequestRetried() = testApp {
+        val session = signIn()
+        val stored = session.storage.session!!
+        // The server refuses this access token, but the refresh token is still good.
+        val tokens = TokenManager(
+            HttpAuthApi("http://localhost/api", client),
+            InMemoryTokenStorage(stored.copy(accessToken = "not-a-jwt")),
+        )
+        assertEquals(emptyList(), HttpTaskApi("http://localhost/api", tokens, client).list())
+        assertNotEquals(stored.refreshToken, tokens.session.value?.refreshToken)
+    }
+
+    @Test
+    fun aRevokedSessionEndsOnTheNextRefresh() = testApp {
+        val session = signIn()
+        val stored = session.storage.session!!
+        val copy = TokenManager(
+            HttpAuthApi("http://localhost/api", client),
+            InMemoryTokenStorage(stored.copy(accessToken = "not-a-jwt")),
+        )
+        session.tokens.signOut()
+        assertNull(session.tokens.session.value)
+        val error = assertFailsWith<ApiError.Unauthorized> { HttpTaskApi("http://localhost/api", copy, client).list() }
+        assertTrue(error.apiMessage == null)
+        assertNull(copy.session.value)
+    }
 
     @Test
     fun crudRoundTrip() = testApp {
