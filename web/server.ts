@@ -4,9 +4,7 @@ import { assets } from './app/assets.ts'
 import { router } from './app/router.tsx'
 
 const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 3010
-const hmrProxyPort = process.env.HMR_PROXY_PORT
-  ? Number.parseInt(process.env.HMR_PROXY_PORT, 10)
-  : null
+const hmrProxyPort = process.env.HMR_PROXY_PORT ? Number.parseInt(process.env.HMR_PROXY_PORT, 10) : null
 const isHmr = process.env.REMIX_NODE_HMR === '1'
 
 const server = await serve({
@@ -16,7 +14,7 @@ const server = await serve({
 })
 
 if (isHmr) {
-  let nodeHmr = await import('remix/node-hmr/runtime')
+  const nodeHmr = await import('remix/node-hmr/runtime')
   nodeHmr.emitServerReady()
 }
 
@@ -35,7 +33,7 @@ async function shutdown() {
   if (process.env.NODE_ENV === 'development') {
     await server.stop(true)
   } else {
-    let timeout = setTimeout(() => {
+    const timeout = setTimeout(() => {
       console.warn('Closing remaining server connections after 30 seconds')
       void server.stop(true)
     }, 30_000)

@@ -5,8 +5,8 @@ import com.example.taskmanager.shared.CreateTaskRequest
 import com.example.taskmanager.shared.Patch
 import com.example.taskmanager.shared.TaskStatus
 import com.example.taskmanager.shared.UpdateTaskRequest
-import kotlin.uuid.Uuid
 import kotlinx.coroutines.runBlocking
+import kotlin.uuid.Uuid
 
 /** Development data: the other sandboxes' sample tasks. Idempotent (skips titles that exist). */
 fun main() = runBlocking {

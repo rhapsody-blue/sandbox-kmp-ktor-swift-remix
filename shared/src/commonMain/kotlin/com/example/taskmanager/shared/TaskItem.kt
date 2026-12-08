@@ -1,8 +1,8 @@
 package com.example.taskmanager.shared
 
-import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.time.Instant
 
 /** A task as returned by the API (`Task` in openapi.yaml). Named `TaskItem` to avoid clashing with Swift concurrency's `Task`. */
 @Serializable

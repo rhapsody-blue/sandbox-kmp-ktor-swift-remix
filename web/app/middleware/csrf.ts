@@ -1,4 +1,4 @@
-import { createCookie, type Cookie } from 'remix/cookie'
+import { type Cookie, createCookie } from 'remix/cookie'
 import { cop } from 'remix/middleware/cop'
 import { csrf } from 'remix/middleware/csrf'
 import { session } from 'remix/middleware/session'

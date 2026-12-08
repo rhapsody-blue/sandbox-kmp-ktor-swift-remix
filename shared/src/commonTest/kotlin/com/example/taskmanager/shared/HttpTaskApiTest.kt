@@ -11,11 +11,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlinx.coroutines.test.runTest
 
 class HttpTaskApiTest {
     private val taskJson =
@@ -24,14 +24,15 @@ class HttpTaskApiTest {
 
     private val requests = mutableListOf<Pair<HttpRequestData, String>>()
 
-    private fun api(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
-        HttpTaskApi(
-            "http://api.test/api/",
-            HttpClient(MockEngine { request ->
+    private fun api(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) = HttpTaskApi(
+        "http://api.test/api/",
+        HttpClient(
+            MockEngine { request ->
                 requests += request to request.body.toByteArray().decodeToString()
                 handler(request)
-            }),
-        )
+            },
+        ),
+    )
 
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -47,7 +48,18 @@ class HttpTaskApiTest {
 
     @Test
     fun createAndUpdateSendJsonBodies() = runTest {
-        val api = api { json(taskJson, if (it.method == HttpMethod.Post) HttpStatusCode.Created else HttpStatusCode.OK) }
+        val api = api {
+            json(
+                taskJson,
+                if (it.method ==
+                    HttpMethod.Post
+                ) {
+                    HttpStatusCode.Created
+                } else {
+                    HttpStatusCode.OK
+                },
+            )
+        }
         api.create(CreateTaskRequest("A"))
         api.update("t 1", UpdateTaskRequest(description = Patch.Set(null)))
         assertEquals(listOf(HttpMethod.Post, HttpMethod.Put), requests.map { it.first.method })
@@ -78,7 +90,9 @@ class HttpTaskApiTest {
     @Test
     fun badRequestWithoutIssuesIsHttp() = runTest {
         val error = assertFailsWith<ApiError.Http> {
-            api { json("""{"error":"Malformed JSON in request body"}""", HttpStatusCode.BadRequest) }.create(CreateTaskRequest("A"))
+            api {
+                json("""{"error":"Malformed JSON in request body"}""", HttpStatusCode.BadRequest)
+            }.create(CreateTaskRequest("A"))
         }
         assertEquals(400, error.status)
         assertEquals("Malformed JSON in request body", error.userMessage)
@@ -87,12 +101,15 @@ class HttpTaskApiTest {
 
     @Test
     fun notFound() = runTest {
-        assertFailsWith<ApiError.NotFound> { api { json("""{"error":"Task not found"}""", HttpStatusCode.NotFound) }.get("x") }
+        assertFailsWith<ApiError.NotFound> {
+            api { json("""{"error":"Task not found"}""", HttpStatusCode.NotFound) }.get("x")
+        }
     }
 
     @Test
     fun serverErrorsAreRetryableAndHideTheBody() = runTest {
-        val error = assertFailsWith<ApiError.Http> { api { respond("<html>oops</html>", HttpStatusCode.BadGateway) }.list() }
+        val error =
+            assertFailsWith<ApiError.Http> { api { respond("<html>oops</html>", HttpStatusCode.BadGateway) }.list() }
         assertEquals(502, error.status)
         assertEquals("The server ran into a problem. Please try again.", error.userMessage)
         assertEquals(true, error.isRetryable)
@@ -106,7 +123,8 @@ class HttpTaskApiTest {
 
     @Test
     fun failedRequestsAreTransportErrors() = runTest {
-        val error = assertFailsWith<ApiError.Transport> { api { throw IllegalStateException("connection refused") }.list() }
+        val error =
+            assertFailsWith<ApiError.Transport> { api { throw IllegalStateException("connection refused") }.list() }
         assertEquals(true, error.isRetryable)
     }
 }

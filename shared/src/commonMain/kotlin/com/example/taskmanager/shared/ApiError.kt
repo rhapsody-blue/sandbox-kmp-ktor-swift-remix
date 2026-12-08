@@ -30,7 +30,8 @@ sealed class ApiError(message: String) : Exception(message) {
         get() = when (this) {
             is Validation -> "Please fix the errors below."
             is NotFound -> "Task not found."
-            is Http -> if (status < 500) apiMessage ?: "The request failed (HTTP $status)." else "The server ran into a problem. Please try again."
+            is Http if status >= 500 -> "The server ran into a problem. Please try again."
+            is Http -> apiMessage ?: "The request failed (HTTP $status)."
             is Transport -> "Could not reach the server. Check your connection and try again."
             is Decoding -> "The server sent an unexpected response."
         }

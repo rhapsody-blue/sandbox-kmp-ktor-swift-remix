@@ -16,7 +16,7 @@ export interface TaskListPageProps {
 /** `/`: all tasks, newest first. Ported from sandbox-dioxus (`pages/task_list.rs`). */
 export function TaskListPage(handle: Handle<TaskListPageProps>) {
   return () => {
-    let { tasks, csrfToken } = handle.props
+    const { tasks, csrfToken } = handle.props
     return (
       <AppLayout>
         <PageContent>
@@ -73,9 +73,7 @@ function TaskTable(handle: Handle<TaskListPageProps>) {
               <td class="max-w-0 py-2 pr-2 pl-5 align-middle">
                 <a href={routes.tasks.show.href({ id: task.id })} class="grid gap-1">
                   <strong class="truncate font-medium text-foreground hover:text-primary">{task.title}</strong>
-                  {task.description && (
-                    <span class="truncate text-xs text-muted-foreground">{task.description}</span>
-                  )}
+                  {task.description && <span class="truncate text-xs text-muted-foreground">{task.description}</span>}
                 </a>
               </td>
               <td class="p-2 align-middle whitespace-nowrap">

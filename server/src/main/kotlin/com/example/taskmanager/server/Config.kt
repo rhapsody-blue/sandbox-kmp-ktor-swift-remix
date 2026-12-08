@@ -22,8 +22,12 @@ data class DatabaseUrl(val jdbcUrl: String, val user: String?, val password: Str
     companion object {
         fun parse(url: String): DatabaseUrl {
             val uri = URI(url)
-            require(uri.scheme == "postgresql" || uri.scheme == "postgres") { "DATABASE_URL must be a postgresql:// URL" }
-            val (user, password) = uri.rawUserInfo?.split(':', limit = 2)?.map { java.net.URLDecoder.decode(it, Charsets.UTF_8) }
+            require(uri.scheme == "postgresql" || uri.scheme == "postgres") {
+                "DATABASE_URL must be a postgresql:// URL"
+            }
+            val (user, password) = uri.rawUserInfo?.split(':', limit = 2)?.map {
+                java.net.URLDecoder.decode(it, Charsets.UTF_8)
+            }
                 .let { it?.getOrNull(0) to it?.getOrNull(1) }
             val port = if (uri.port == -1) 5432 else uri.port
             val query = uri.rawQuery?.let { "?$it" }.orEmpty()

@@ -7,9 +7,9 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
-import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.callid.CallId
 import io.ktor.server.plugins.callid.callIdMdc
+import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
@@ -17,10 +17,10 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.slf4j.event.Level
+import kotlin.uuid.Uuid
 
 @Serializable
 data class HealthBody(val status: String)
@@ -33,6 +33,7 @@ fun main() {
 }
 
 fun Application.module(database: Database) {
+    install(SecurityHeaders)
     install(ContentNegotiation) { json() }
     install(CallId) {
         // Keep the client's X-Request-ID if it sent a sane one, otherwise make one; echo it back.

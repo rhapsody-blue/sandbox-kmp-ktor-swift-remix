@@ -15,7 +15,10 @@ class FakeTaskApi(sampleData: Boolean = true) : TaskApi {
 
     private fun call(name: String) {
         calls += name
-        failNext?.let { failNext = null; throw it }
+        failNext?.let {
+            failNext = null
+            throw it
+        }
     }
 
     override suspend fun list(): List<TaskItem> = call("list").let { delegate.list() }

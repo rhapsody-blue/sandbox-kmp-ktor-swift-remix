@@ -37,7 +37,10 @@ dependencies {
 
 tasks.test {
     // The integration tests need TEST_DATABASE_URL (set in the api container): see TestApp.
-    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 // Idempotent development data: `./gradlew :server:seed` (DATABASE_URL must be set).

@@ -7,8 +7,8 @@ export function isApiError(error: unknown, kind: string): error is JsApiError {
 
 /** Field errors for a form: the first message per path. */
 export function fieldErrors(issues: readonly JsValidationIssue[]): Record<string, string> {
-  let errors: Record<string, string> = {}
-  for (let issue of issues) errors[issue.path] ??= issue.message
+  const errors: Record<string, string> = {}
+  for (const issue of issues) errors[issue.path] ??= issue.message
   return errors
 }
 

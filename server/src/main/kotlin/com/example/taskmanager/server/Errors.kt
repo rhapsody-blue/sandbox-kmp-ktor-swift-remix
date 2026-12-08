@@ -7,10 +7,10 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
-import java.sql.SQLException
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.slf4j.LoggerFactory
+import java.sql.SQLException
 
 /** Expected failures, turned into the contract's JSON bodies (`Error` / `ValidationError` in openapi.yaml). */
 sealed class AppError(message: String) : RuntimeException(message, null, false, false) {

@@ -9,7 +9,7 @@ import { StatusBadge, TaskNotFound } from './tasks.tsx'
 
 describe('StatusBadge', () => {
   it('shows each status label with its own colors', async () => {
-    let html = await Promise.all(
+    const html = await Promise.all(
       taskStatuses().map((status) =>
         renderToString(<StatusBadge task={{ status: status.value, statusLabel: status.label }} />),
       ),
@@ -21,10 +21,10 @@ describe('StatusBadge', () => {
 })
 
 describe('TaskForm', () => {
-  let props = { action: '/tasks', submitLabel: 'Create task', cancelHref: '/', csrfToken: 'token' }
+  const props = { action: '/tasks', submitLabel: 'Create task', cancelHref: '/', csrfToken: 'token' }
 
   it('links each error to its field', async () => {
-    let html = await renderToString(
+    const html = await renderToString(
       <TaskForm
         {...props}
         values={{ title: '', description: '', status: 'TODO' }}
@@ -40,7 +40,7 @@ describe('TaskForm', () => {
   })
 
   it('has no status field and no method override on create', async () => {
-    let html = await renderToString(<TaskForm {...props} values={{ title: 'A', description: '' }} />)
+    const html = await renderToString(<TaskForm {...props} values={{ title: 'A', description: '' }} />)
     assert.doesNotMatch(html, /task_status/)
     assert.doesNotMatch(html, /name="_method"/)
     assert.doesNotMatch(html, /aria-invalid="/)
@@ -50,7 +50,7 @@ describe('TaskForm', () => {
 describe('EmptyState and TaskNotFound', () => {
   it('render their messages', async () => {
     assert.match(await renderToString(<EmptyState />), /No tasks yet[\s\S]*Create a task to get started\./)
-    let notFound = await renderToString(<TaskNotFound />)
+    const notFound = await renderToString(<TaskNotFound />)
     assert.match(notFound, /<title>Task not found \| Task Manager<\/title>/)
     assert.match(notFound, /role="alert"[\s\S]*Task not found\./)
   })

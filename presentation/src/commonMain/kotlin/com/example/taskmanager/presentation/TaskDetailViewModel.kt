@@ -6,11 +6,11 @@ import com.example.taskmanager.shared.ApiError
 import com.example.taskmanager.shared.TaskApi
 import com.example.taskmanager.shared.TaskItem
 import com.example.taskmanager.shared.userMessageOf
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface TaskDetailUiState {
     data object Loading : TaskDetailUiState

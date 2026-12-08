@@ -10,9 +10,8 @@ import kotlinx.serialization.json.JsonElement
  * The request body as untyped JSON (any content type). Invalid JSON is [AppError.MalformedJson];
  * handlers validate the value themselves, so every field issue is reported at once.
  */
-suspend fun ApplicationCall.receiveJsonBody(): JsonElement =
-    try {
-        Json.parseToJsonElement(receiveText())
-    } catch (_: SerializationException) {
-        throw AppError.MalformedJson()
-    }
+suspend fun ApplicationCall.receiveJsonBody(): JsonElement = try {
+    Json.parseToJsonElement(receiveText())
+} catch (_: SerializationException) {
+    throw AppError.MalformedJson()
+}

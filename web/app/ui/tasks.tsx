@@ -2,11 +2,11 @@ import type { Handle } from 'remix/component'
 import type { JsTask } from '#shared'
 
 import { routes } from '../routes.ts'
-import { button, type ButtonSize, type ButtonVariant } from './classes.ts'
+import { type ButtonSize, type ButtonVariant, button } from './classes.ts'
 import { AlertMessage } from './feedback.tsx'
+import { Trash } from './icons.tsx'
 import { AppLayout } from './layout.tsx'
 import { BackLink, PageContent } from './page.tsx'
-import { Trash } from './icons.tsx'
 
 // Task components shared by the list and the task pages, ported from sandbox-dioxus
 // (`components/tasks.rs`).
@@ -19,7 +19,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function StatusBadge(handle: Handle<{ task: Pick<JsTask, 'status' | 'statusLabel'> }>) {
   return () => {
-    let { status, statusLabel } = handle.props.task
+    const { status, statusLabel } = handle.props.task
     return (
       <span
         class={`inline-flex h-5 w-fit shrink-0 items-center justify-center rounded-4xl px-2 py-1 text-[10px] font-medium whitespace-nowrap ${STATUS_COLORS[status] ?? STATUS_COLORS.TODO}`}
@@ -48,9 +48,9 @@ export interface DeleteTaskButtonProps {
  */
 export function DeleteTaskButton(handle: Handle<DeleteTaskButtonProps>) {
   return () => {
-    let { task, csrfToken, variant = 'button' } = handle.props
-    let dialogId = `delete-task-${task.id}`
-    let [buttonVariant, size]: [ButtonVariant, ButtonSize] =
+    const { task, csrfToken, variant = 'button' } = handle.props
+    const dialogId = `delete-task-${task.id}`
+    const [buttonVariant, size]: [ButtonVariant, ButtonSize] =
       variant === 'icon' ? ['ghost', 'icon'] : ['destructiveOutline', 'default']
 
     return (
@@ -84,13 +84,7 @@ export function DeleteTaskButton(handle: Handle<DeleteTaskButtonProps>) {
               </p>
             </div>
             <div class="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                commandfor={dialogId}
-                command="close"
-                autofocus
-                class={button('outline')}
-              >
+              <button type="button" commandfor={dialogId} command="close" autofocus class={button('outline')}>
                 Cancel
               </button>
               <button type="submit" class={button('destructive')}>

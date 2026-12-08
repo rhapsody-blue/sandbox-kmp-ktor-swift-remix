@@ -4,12 +4,6 @@ import com.example.taskmanager.server.id
 import com.example.taskmanager.server.testApp
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
-import java.time.Instant
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
-import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -17,6 +11,12 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
 
 // Ported from sandbox-swift-axum api/tests/tasks.rs (commit ab192b3).
 class TaskRoutesTest {
@@ -24,7 +24,10 @@ class TaskRoutesTest {
 
     private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
 
-    private fun JsonElement.string(key: String): String? = jsonObject[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+    private fun JsonElement.string(key: String): String? {
+        val value = jsonObject[key]
+        return if (value == null || value is JsonNull) null else value.jsonPrimitive.content
+    }
 
     private fun isIsoMillis(value: String?): Boolean =
         value != null && value.length == 24 && value.endsWith("Z") && runCatching { Instant.parse(value) }.isSuccess

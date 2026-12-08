@@ -12,12 +12,12 @@ import com.example.taskmanager.shared.TaskValidator
 import com.example.taskmanager.shared.UpdateTaskRequest
 import com.example.taskmanager.shared.ValidationIssue
 import com.example.taskmanager.shared.userMessageOf
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 data class TaskFormState(
     val title: String = "",
@@ -49,7 +49,8 @@ class TaskFormViewModel(private val api: TaskApi, val task: TaskItem? = null) : 
 
     val isEditing: Boolean get() = task != null
     val navigationTitle: String get() = if (isEditing) "Edit task" else "Create a task"
-    val subtitle: String get() = if (isEditing) "Make changes to keep things up to date." else "Write it down, then make it happen."
+    val subtitle: String get() =
+        if (isEditing) "Make changes to keep things up to date." else "Write it down, then make it happen."
     val submitLabel: String get() = if (isEditing) "Save changes" else "Create task"
 
     /** The status choices of the edit form, in display order. */
@@ -76,7 +77,14 @@ class TaskFormViewModel(private val api: TaskApi, val task: TaskItem? = null) : 
             _state.value = current.withIssues(issues)
             return
         }
-        _state.value = current.copy(titleError = null, descriptionError = null, statusError = null, formError = null, isSubmitting = true)
+        _state.value =
+            current.copy(
+                titleError = null,
+                descriptionError = null,
+                statusError = null,
+                formError = null,
+                isSubmitting = true,
+            )
 
         viewModelScope.launch {
             try {

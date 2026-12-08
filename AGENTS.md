@@ -25,7 +25,7 @@ A task management demo with the same CRUD features and a similar (simple) UI as 
 | 2 | Task CRUD API (Ktor, Exposed, Flyway, PostgreSQL) | Done |
 | 3 | Web app (Remix 3) | Done |
 | 4 | iOS app (SwiftUI) | Done |
-| 5 | Quality tools and docs | |
+| 5 | Quality tools and docs | Done |
 | 6 (optional) | Authentication | |
 
 Specs shared with the other sandboxes:
@@ -49,9 +49,19 @@ Specs shared with the other sandboxes:
 | Exposed / Flyway | 1.6.1 / 13.13.0 | Exposed 1.x packages are `org.jetbrains.exposed.v1.*` |
 | PostgreSQL / JDBC driver / HikariCP | 17 / 42.7.15 / 7.1.0 | |
 | Swagger UI | 5.32.0 | |
+| ktlint / ktlint Gradle plugin | 1.8.0 / 15.0.0 | `org.jlleitschuh.gradle.ktlint`, applied to every project in the root `build.gradle.kts` |
+| Biome | 2.6.10 | `web/biome.json` |
+| swift-format | Xcode's (`xcrun swift format`) | `ios/.swift-format`, copied from sandbox-swift-axum |
 | Xcode / XcodeGen | 27.2 / 2.49.0 | iOS 18 deployment target (Swift export needs it) |
 
 Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions), and `compose.yaml`.
+
+## Quality tools
+
+- `make check` (needs `make up`): `lint-kotlin`, `test-kotlin`, `test-api`, `lint-web`, `typecheck-web`, `test-web`, `audit-web`. `make ios-check` (host): `lint-ios`, then `ios-test`. No CI or Git hooks: run them before committing. `format-kotlin` / `format-web` / `format-ios` apply the fixes.
+- Kotlin: ktlint with the `intellij_idea` code style (matches `kotlin.code.style=official`), 120 columns, and `blank-line-between-when-conditions` off (`.editorconfig`). The file name must match a file's single class. Gradle's dependencies get no vulnerability scan.
+- Web: Biome's recommended rules plus its formatter (2 spaces, single quotes, no semicolons, 120 columns) and import sorting; `.agents/` and the built CSS are excluded. `npm audit` fails on any advisory.
+- Swift: `swift format lint --strict` with sandbox-swift-axum's rules. `KotlinSendable.swift` opts out of `AvoidRetroactiveConformances`, which its conformances need.
 
 ## Runtime and Gradle
 
@@ -85,8 +95,8 @@ Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions
 `server/src/main/kotlin/com/example/taskmanager/server/` implements `openapi/openapi.yaml` with the behavior of sandbox-swift-axum (its `tests/tasks.rs` is ported):
 
 - `Config.kt`: `PORT` (default 3011) and `DATABASE_URL` (`postgresql://user:password@host:port/db`, turned into a JDBC URL; `toString` hides the credentials).
-- `Database.kt`: `AppDatabase` (HikariCP pool, Exposed `Database`, `migrate()` runs Flyway). `main` migrates before it starts serving. Flyway needs two connections (one holds its lock), so a pool of 1 hangs.
-- `Application.kt`: `Application.module(database)` installs JSON, `CallId` (reuses a valid `X-Request-ID` or generates one, echoes it, and puts it in the log MDC as `request_id`), `CallLogging` (`METHOD path status`), error handling, and the routes.
+- `AppDatabase.kt`: `AppDatabase` (HikariCP pool, Exposed `Database`, `migrate()` runs Flyway). `main` migrates before it starts serving. Flyway needs two connections (one holds its lock), so a pool of 1 hangs.
+- `Application.kt`: `Application.module(database)` installs `SecurityHeaders` (`SecurityHeaders.kt`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` on every response, errors included), JSON, `CallId` (reuses a valid `X-Request-ID` or generates one, echoes it, and puts it in the log MDC as `request_id`), `CallLogging` (`METHOD path status`), error handling, and the routes.
 - `Errors.kt`: `AppError` (`NotFound`, `MalformedJson`, `Validation(issues)`) mapped by StatusPages to the contract's bodies. Unknown `/api/*` → 404 `{"error":"Not Found"}`. Anything else → 500 `{"error":"Internal Server Error"}`, logged as `request.failed error_kind=...` (the exception class, or `db.<SQLState>`), never the message.
 - `tasks/TaskRequests.kt`: request bodies are parsed from `JsonElement` by hand, so every issue is reported at once and an absent field differs from `null`. Limits and messages come from `TaskValidator` in `shared`; the title is trimmed; unknown keys (and `status` on create) are ignored; `description: null` clears on update but is rejected on create. `PUT` validates before it looks up the task.
 - `tasks/TasksTable.kt` (Exposed DSL, no DAO), `tasks/TaskRepository.kt` (queries in `suspendTransaction` on `Dispatchers.IO`; UUIDv7 ids; timestamps truncated to microseconds, PostgreSQL's precision), `tasks/TaskResponse.kt` (timestamps as `yyyy-MM-ddTHH:mm:ss.SSSZ`), `tasks/TaskRoutes.kt` (a non-UUID id is a 404; logs `task.created` / `task.updated` / `task.deleted` with `task_id`).
@@ -102,7 +112,7 @@ Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions
 - `shared/src/iosMain/HttpTaskApiFactory.kt`: `createHttpTaskApi(baseUrl)`, because Swift export has no default arguments (`HttpTaskApi(baseUrl:client:)` needs a Ktor client).
 - SwiftUI bridge per screen: a `@MainActor @Observable` model owns the Kotlin ViewModel, mirrors each `StateFlow` in `.task {}` with `for try await value in flow.asAsyncSequence()`, and calls `clearViewModel(viewModel:)` from an `isolated deinit` (Swift has no `ViewModelStoreOwner`). Views switch over `state.sealedType()` exhaustively; each case's payload is `.value`.
 - Text fields own their text in SwiftUI `@State` and push changes with `.onChange` to the ViewModel's setters. Don't bind a `TextField` straight to a Kotlin `StateFlow`.
-- Swift export makes every Kotlin class non-Sendable, so awaiting a ViewModel's `suspend fun` (a nonisolated `async` function) from the main actor fails with "sending ... risks causing data races". `ios/TaskManager/KotlinSendable.swift` declares the ViewModels `@retroactive @unchecked Sendable` (their state is in `StateFlow`s and their work runs on the main dispatcher). Only ViewModels belong there. `NonisolatedNonsendingByDefault` in the app doesn't help: the generated module is compiled separately.
+- Swift export makes every Kotlin class non-Sendable, so awaiting a ViewModel's `suspend fun` (a nonisolated `async` function) from the main actor fails with "sending ... risks causing data races". `ios/TaskManager/Models/KotlinSendable.swift` declares the ViewModels `@retroactive @unchecked Sendable` (their state is in `StateFlow`s and their work runs on the main dispatcher). Only ViewModels belong there. `NonisolatedNonsendingByDefault` in the app doesn't help: the generated module is compiled separately.
 - `shared`'s `api` dependencies (coroutines, serialization, Ktor client) are exported to Swift too. A name clash between them and our code breaks the generated Swift (as the `Throwable.userMessage` extension did), so check `make ios-build` after changing public Kotlin API.
 - Swift export pitfalls: a Kotlin property named `description` is silently dropped (it clashes with Swift's `description`), so iOS code reads `descriptionText` from the `iosMain` aliases. Kotlin classes are not `Sendable`. `kotlin.time.Instant` is exported as a class, enums as Swift enums, `suspend` functions as `async throws`.
 
@@ -112,13 +122,14 @@ Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions
 - `JsExports.kt` keeps the JS surface small and JS-friendly: `createHttpTaskApi(baseUrl)` / `createInMemoryTaskApi(sampleData)` return a `JsTaskApi` (its `suspend` methods become `Promise`-returning methods; `update(id, title, description, status)` sets all three fields), `JsTask` (strings instead of `Instant`, `status` plus `statusLabel`), `taskStatuses()`, `validateTask`, `fetchHealth`, and `JsApiError` (an `Error` subclass with `kind` `"validation"` / `"notFound"` / `"http"` / `"transport"` / `"decoding"`, `issues`, `status`, `userMessage`, `retryable`; check it with `instanceof`). Don't `@JsExport` common types directly: `List` and `Instant` don't map well.
 - `web/` follows the Remix project layout. The installed Remix docs are the reference: `web/node_modules/remix/INDEX.md` and `guides/`, and the skill in `web/.agents/skills/remix/SKILL.md`.
   - `app/routes.ts`: `home` (`/`, the task list) and `tasks = resources('/tasks')` without `index` (`new`, `create`, `show`, `edit`, `update`, `destroy`).
-  - `app/router.tsx`: `createAppRouter({ taskApi, sessionCookie })` (tests pass an in-memory API) and the app's `router` (`shared`'s HTTP client for `API_URL`, default `http://localhost:3011`). Middleware order: static files, `formData()`, `methodOverride()`, `cop()` + session + `csrf()`, `render()`, `renderErrors()`, `provideTaskApi()` (`context.taskApi`). `defaultHandler` renders "Page not found" (404).
-  - `app/actions/controller.tsx` (`assets`, `home`) and `task-list-page.tsx`; `app/actions/tasks/` (the `routes.tasks` controller, its pages, and `task-form.tsx`); `app/ui/` (document, sidebar layout, page blocks, alerts, icons, Tailwind class helpers, status badge, delete button with its dialog, error pages); `app/middleware/` (`csrf.ts`, `errors.tsx`, `task-api.ts`); `app/data/` (`API_URL`, `JsApiError` helpers).
+  - `app/router.tsx`: `createAppRouter({ taskApi, sessionCookie })` (tests pass an in-memory API) and the app's `router` (`shared`'s HTTP client for `API_URL`, default `http://localhost:3011`). Middleware order: `securityHeaders()`, static files, `formData()`, `methodOverride()`, `cop()` + session + `csrf()`, `render()`, `renderErrors()`, `provideTaskApi()` (`context.taskApi`). `defaultHandler` renders "Page not found" (404).
+  - `app/actions/controller.tsx` (`assets`, `home`) and `task-list-page.tsx`; `app/actions/tasks/` (the `routes.tasks` controller, its pages, and `task-form.tsx`); `app/ui/` (document, sidebar layout, page blocks, alerts, icons, Tailwind class helpers, status badge, delete button with its dialog, error pages); `app/middleware/` (`csrf.ts`, `errors.tsx`, `security-headers.ts`, `task-api.ts`); `app/data/` (`API_URL`, `JsApiError` helpers).
   - The UI (markup, classes, texts) is ported from sandbox-dioxus, which matches sandbox-go-nuxtjs and sandbox-bun-hono-react-router; `app/styles/theme.css` is its theme.
 - Pages are plain server-rendered HTML with no browser script, so everything works without JavaScript. Forms post and redirect (303). Invalid input is shown again with its errors and the input kept (422): `shared`'s `validateTask` first, then the API's 400 issues. `PUT` and `DELETE` come from a hidden `_method` field. Forms have `novalidate`, so the server's messages show instead of the browser's.
 - Errors: an unknown task is "Task not found." in the layout (404); an unknown URL is "Page not found" without the layout (404); a failed save keeps the form and shows an alert (500); anything else thrown by an action (API unreachable, 5xx) reaches `renderErrors()`, which logs `request.failed ... error_kind=` (the `JsApiError` kind, never its message) and renders the "unexpected error" page (500) with a Retry link for `GET`s. Deleting a task that is already gone counts as deleted.
 - CSRF: `cop()` rejects cross-site posts by `Sec-Fetch-Site` / `Origin`, and `csrf()` checks the session's synchronizer token in each form's hidden `_csrf` field (`getCsrfToken(context)`, passed to pages as `csrfToken`). The session is a signed cookie (`__session`, `SameSite=Lax`) holding only the token; `SESSION_SECRET` signs it and is required with `NODE_ENV=production` (development uses a fixed secret).
 - The Remix browser runtime is left out on purpose: once `run()` boots, form posts become in-place frame navigations and an open `<dialog>` stays open over the updated page. Add it only together with a `clientEntry` that needs it.
+- Security headers (`app/middleware/security-headers.ts`, first in the middleware): `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `X-Frame-Options: DENY` on every response (copied into a new `Response`, since redirects have immutable headers), and Remix's `csp()` on HTML responses: `default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. That works only because pages have no script, inline style, or other origin; anything that adds one needs a nonce (`getCspNonce`) or a looser policy.
 - Delete confirmations: each delete button has its own native `<dialog>` (`delete-task-<id>`), opened and closed with Invoker Commands (`commandfor` / `command="show-modal"` / `"close"`), whose form posts `_method=DELETE`.
 - Tests (`make test-web`, `remix test`): `app/testing.ts` builds the app on `createInMemoryTaskApi(false)` with a cookie jar that fetches a CSRF token first, plus `unreachableTaskApi()` (a refused connection). Controller tests go through `router.fetch` (status codes, redirects, errors, CSRF); `app/ui/components.test.tsx` renders components with `renderToString`.
 - Styles: Tailwind's CLI builds `app/styles/app.css` (Tailwind + `theme.css`) into `app/styles/public/app.css` (gitignored), which the asset server serves.

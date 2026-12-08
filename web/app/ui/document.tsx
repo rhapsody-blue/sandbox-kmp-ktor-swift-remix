@@ -16,7 +16,7 @@ export const APP_NAME = 'Task Manager'
 // `clientEntry` that needs it.
 export function Document(handle: Handle<DocumentProps>) {
   return () => {
-    let { children, title } = handle.props
+    const { children, title } = handle.props
 
     return (
       <html lang="en">

@@ -36,7 +36,7 @@ export function NewTaskPage(handle: Handle<FormState>) {
 /** `/tasks/:id/edit`. */
 export function EditTaskPage(handle: Handle<FormState & { id: string }>) {
   return () => {
-    let { id, ...form } = handle.props
+    const { id, ...form } = handle.props
     return (
       <AppLayout title="Edit task">
         <PageContent narrow>
@@ -60,7 +60,7 @@ export function EditTaskPage(handle: Handle<FormState & { id: string }>) {
 /** `/tasks/:id`. */
 export function TaskDetailPage(handle: Handle<{ task: JsTask; csrfToken: string }>) {
   return () => {
-    let { task, csrfToken } = handle.props
+    const { task, csrfToken } = handle.props
     return (
       <AppLayout title={task.title}>
         <PageContent narrow>

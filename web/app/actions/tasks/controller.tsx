@@ -1,7 +1,7 @@
 import { getCsrfToken } from 'remix/middleware/csrf'
-import { createController } from 'remix/router'
 import { redirect } from 'remix/response/redirect'
-import { validateTask, type JsTask, type JsTaskApi, type JsValidationIssue } from '#shared'
+import { createController } from 'remix/router'
+import { type JsTask, type JsTaskApi, type JsValidationIssue, validateTask } from '#shared'
 
 import { errorKind, fieldErrors, isApiError } from '../../data/api-errors.ts'
 import { routes } from '../../routes.ts'
@@ -16,18 +16,16 @@ import { descriptionOf, readTaskForm, valuesOf } from './task-form.tsx'
 export default createController(routes.tasks, {
   actions: {
     new(context) {
-      return context.render(
-        <NewTaskPage values={{ title: '', description: '' }} csrfToken={getCsrfToken(context)} />,
-      )
+      return context.render(<NewTaskPage values={{ title: '', description: '' }} csrfToken={getCsrfToken(context)} />)
     },
 
     async create(context) {
-      let values = readTaskForm(context.formData, false)
-      let csrfToken = getCsrfToken(context)
+      const values = readTaskForm(context.formData, false)
+      const csrfToken = getCsrfToken(context)
       let issues: readonly JsValidationIssue[] = validateTask(values.title, values.description)
       if (issues.length === 0) {
         try {
-          let task = await context.taskApi.create(values.title, descriptionOf(values))
+          const task = await context.taskApi.create(values.title, descriptionOf(values))
           return redirect(routes.tasks.show.href({ id: task.id }), 303)
         } catch (error) {
           if (!isApiError(error, 'validation')) {
@@ -37,30 +35,27 @@ export default createController(routes.tasks, {
           issues = error.issues
         }
       }
-      return context.render(
-        <NewTaskPage values={values} errors={fieldErrors(issues)} csrfToken={csrfToken} />,
-        { status: 422 },
-      )
+      return context.render(<NewTaskPage values={values} errors={fieldErrors(issues)} csrfToken={csrfToken} />, {
+        status: 422,
+      })
     },
 
     async show(context) {
-      let task = await findTask(context.taskApi, context.params.id)
+      const task = await findTask(context.taskApi, context.params.id)
       if (!task) return context.render(<TaskNotFound />, { status: 404 })
       return context.render(<TaskDetailPage task={task} csrfToken={getCsrfToken(context)} />)
     },
 
     async edit(context) {
-      let task = await findTask(context.taskApi, context.params.id)
+      const task = await findTask(context.taskApi, context.params.id)
       if (!task) return context.render(<TaskNotFound />, { status: 404 })
-      return context.render(
-        <EditTaskPage id={task.id} values={valuesOf(task)} csrfToken={getCsrfToken(context)} />,
-      )
+      return context.render(<EditTaskPage id={task.id} values={valuesOf(task)} csrfToken={getCsrfToken(context)} />)
     },
 
     async update(context) {
-      let { id } = context.params
-      let values = readTaskForm(context.formData, true)
-      let csrfToken = getCsrfToken(context)
+      const { id } = context.params
+      const values = readTaskForm(context.formData, true)
+      const csrfToken = getCsrfToken(context)
       let issues: readonly JsValidationIssue[] = validateTask(values.title, values.description)
       if (issues.length === 0) {
         try {

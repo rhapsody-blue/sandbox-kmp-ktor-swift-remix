@@ -12,8 +12,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import java.sql.DriverManager
-import kotlin.uuid.Uuid
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -23,6 +21,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.jetbrains.exposed.v1.jdbc.Database
+import java.sql.DriverManager
+import kotlin.uuid.Uuid
 
 /**
  * Runs [block] against the app on a fresh database (`test_<uuid>`) on the `TEST_DATABASE_URL` server
@@ -84,8 +84,7 @@ class TestApp(
 
     suspend fun delete(path: String) = request(HttpMethod.Delete, path)
 
-    suspend fun createTask(title: String): JsonObject =
-        post("/api/tasks", buildJsonObject { put("title", title) }).json
+    suspend fun createTask(title: String): JsonObject = post("/api/tasks", buildJsonObject { put("title", title) }).json
 
     /** Runs SQL directly, bypassing the API. */
     fun execute(sql: String) {

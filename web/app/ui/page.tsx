@@ -12,11 +12,9 @@ export interface PageContentProps {
 
 export function PageContent(handle: Handle<PageContentProps>) {
   return () => {
-    let width = handle.props.narrow ? 'max-w-[870px] px-6' : 'max-w-[1120px] px-6 md:px-[42px]'
+    const width = handle.props.narrow ? 'max-w-[870px] px-6' : 'max-w-[1120px] px-6 md:px-[42px]'
     return (
-      <section class={`mx-auto w-full pt-10 pb-6 max-md:px-4 max-md:pt-7 ${width}`}>
-        {handle.props.children}
-      </section>
+      <section class={`mx-auto w-full pt-10 pb-6 max-md:px-4 max-md:pt-7 ${width}`}>{handle.props.children}</section>
     )
   }
 }
@@ -30,9 +28,7 @@ export function PageHeader(handle: Handle<PageHeaderProps>) {
   return () => (
     <div class="mb-5">
       <div class="mb-2 text-[10px] font-bold tracking-[1.25px] text-muted-foreground">TASK DETAILS</div>
-      <h1 class="mb-1.5 text-[28px] font-bold tracking-tight text-foreground max-md:text-2xl">
-        {handle.props.title}
-      </h1>
+      <h1 class="mb-1.5 text-[28px] font-bold tracking-tight text-foreground max-md:text-2xl">{handle.props.title}</h1>
       <p class="m-0 text-xs text-muted-foreground">{handle.props.subtitle}</p>
     </div>
   )

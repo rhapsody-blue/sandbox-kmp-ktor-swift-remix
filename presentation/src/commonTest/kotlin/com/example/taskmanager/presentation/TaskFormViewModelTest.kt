@@ -3,12 +3,12 @@ package com.example.taskmanager.presentation
 import com.example.taskmanager.shared.ApiError
 import com.example.taskmanager.shared.TaskStatus
 import com.example.taskmanager.shared.ValidationIssue
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 class TaskFormViewModelTest : ViewModelTest() {
     @Test
@@ -73,7 +73,10 @@ class TaskFormViewModelTest : ViewModelTest() {
         viewModel.setTitle("A")
         api.failNext = ApiError.Transport("IOException")
         viewModel.submit()
-        assertEquals("Could not reach the server. Check your connection and try again.", viewModel.state.value.formError)
+        assertEquals(
+            "Could not reach the server. Check your connection and try again.",
+            viewModel.state.value.formError,
+        )
 
         viewModel.submit()
         assertEquals(null, viewModel.state.value.formError)

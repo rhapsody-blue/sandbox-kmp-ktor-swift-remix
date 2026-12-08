@@ -1,9 +1,9 @@
 package com.example.taskmanager.shared
 
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlinx.coroutines.test.runTest
 
 /** `HttpTaskApi` with the real Js engine (Node's `fetch`), not `MockEngine`. */
 class HttpTaskApiJsTest {

@@ -11,10 +11,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * [TaskApi] over HTTP with the contract's error bodies. [baseUrl] is the API root including `/api`,
@@ -75,14 +75,13 @@ class HttpTaskApi(baseUrl: String, private val client: HttpClient = HttpClient()
         }
     }
 
-    private inline fun <reified T> decode(text: String): T =
-        try {
-            TaskJson.decodeFromString(text)
-        } catch (e: SerializationException) {
-            throw ApiError.Decoding(e::class.simpleName ?: "decoding failed")
-        } catch (e: IllegalArgumentException) {
-            throw ApiError.Decoding(e::class.simpleName ?: "decoding failed")
-        }
+    private inline fun <reified T> decode(text: String): T = try {
+        TaskJson.decodeFromString(text)
+    } catch (e: SerializationException) {
+        throw ApiError.Decoding(e::class.simpleName ?: "decoding failed")
+    } catch (e: IllegalArgumentException) {
+        throw ApiError.Decoding(e::class.simpleName ?: "decoding failed")
+    }
 
     @Serializable
     private class ErrorBody(val error: String? = null, val issues: List<ValidationIssue>? = null)

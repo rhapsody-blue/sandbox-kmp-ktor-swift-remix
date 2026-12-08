@@ -1,9 +1,9 @@
 package com.example.taskmanager.shared
 
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlinx.coroutines.test.runTest
 
 class InMemoryTaskApiTest {
     @Test
@@ -14,7 +14,10 @@ class InMemoryTaskApiTest {
         assertEquals("First", first.title)
         assertEquals(listOf("Second", "First"), api.list().map { it.title })
 
-        val updated = api.update(second.id, UpdateTaskRequest(description = Patch.Set(null), status = Patch.Set(TaskStatus.DONE)))
+        val updated = api.update(
+            second.id,
+            UpdateTaskRequest(description = Patch.Set(null), status = Patch.Set(TaskStatus.DONE)),
+        )
         assertEquals("Second", updated.title)
         assertEquals(null, updated.description)
         assertEquals(TaskStatus.DONE, updated.status)

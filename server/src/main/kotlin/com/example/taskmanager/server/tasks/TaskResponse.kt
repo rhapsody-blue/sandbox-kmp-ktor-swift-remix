@@ -1,9 +1,9 @@
 package com.example.taskmanager.server.tasks
 
+import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import kotlinx.serialization.Serializable
 
 /**
  * The only serialization of a task (`Task` in openapi.yaml): camelCase and explicit fields, so a

@@ -56,10 +56,16 @@ class JsTaskApi internal constructor(private val api: TaskApi) {
     /** Sets all three fields (the edit form always sends them). A `null` description clears it. */
     suspend fun update(id: String, title: String, description: String?, status: String): JsTask = rethrowing {
         val parsed = TaskStatus.entries.find { it.name == status }
-            ?: throw ApiError.Validation(listOf(ValidationIssue("status", "Status must be one of TODO, IN_PROGRESS, DONE")))
+            ?: throw ApiError.Validation(
+                listOf(ValidationIssue("status", "Status must be one of TODO, IN_PROGRESS, DONE")),
+            )
         api.update(
             id,
-            UpdateTaskRequest(title = Patch.Set(title), description = Patch.Set(description), status = Patch.Set(parsed)),
+            UpdateTaskRequest(
+                title = Patch.Set(title),
+                description = Patch.Set(description),
+                status = Patch.Set(parsed),
+            ),
         ).toJs()
     }
 
@@ -93,25 +99,24 @@ suspend fun fetchHealth(baseUrl: String): String = rethrowing {
     }
 }
 
-private inline fun <T> rethrowing(block: () -> T): T =
-    try {
-        block()
-    } catch (e: ApiError) {
-        throw JsApiError(
-            kind = when (e) {
-                is ApiError.Validation -> "validation"
-                is ApiError.NotFound -> "notFound"
-                is ApiError.Http -> "http"
-                is ApiError.Transport -> "transport"
-                is ApiError.Decoding -> "decoding"
-            },
-            message = e.message.orEmpty(),
-            status = (e as? ApiError.Http)?.status,
-            issues = (e as? ApiError.Validation)?.issues.orEmpty().map { it.toJs() }.toTypedArray(),
-            userMessage = e.userMessage,
-            retryable = e.isRetryable,
-        )
-    }
+private inline fun <T> rethrowing(block: () -> T): T = try {
+    block()
+} catch (e: ApiError) {
+    throw JsApiError(
+        kind = when (e) {
+            is ApiError.Validation -> "validation"
+            is ApiError.NotFound -> "notFound"
+            is ApiError.Http -> "http"
+            is ApiError.Transport -> "transport"
+            is ApiError.Decoding -> "decoding"
+        },
+        message = e.message.orEmpty(),
+        status = (e as? ApiError.Http)?.status,
+        issues = (e as? ApiError.Validation)?.issues.orEmpty().map { it.toJs() }.toTypedArray(),
+        userMessage = e.userMessage,
+        retryable = e.isRetryable,
+    )
+}
 
 private fun ValidationIssue.toJs() = JsValidationIssue(path, message)
 

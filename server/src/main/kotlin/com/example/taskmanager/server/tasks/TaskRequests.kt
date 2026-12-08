@@ -20,7 +20,9 @@ import kotlinx.serialization.json.JsonPrimitive
 fun parseCreate(body: JsonElement): CreateTaskRequest {
     val fields = body.asObject()
     val issues = mutableListOf<ValidationIssue>()
-    val title = if ("title" in fields) title(fields.getValue("title"), issues) else {
+    val title = if ("title" in fields) {
+        title(fields.getValue("title"), issues)
+    } else {
         issues += ValidationIssue("title", "Title is required")
         null
     }

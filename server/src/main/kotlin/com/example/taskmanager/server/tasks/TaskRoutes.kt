@@ -11,9 +11,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.slf4j.LoggerFactory
+import kotlin.uuid.Uuid
 
 private val log = LoggerFactory.getLogger("com.example.taskmanager.server.tasks")
 

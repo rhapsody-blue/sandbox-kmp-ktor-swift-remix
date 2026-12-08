@@ -1,11 +1,11 @@
 package com.example.taskmanager.shared
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * A [TaskApi] in memory, for tests, previews, and UI tests. It applies the API's validation and
@@ -31,7 +31,9 @@ class InMemoryTaskApi(sampleData: Boolean = false) : TaskApi {
     override suspend fun create(request: CreateTaskRequest): TaskItem {
         val issues = TaskValidator.issues(request.title, request.description)
         if (issues.isNotEmpty()) throw ApiError.Validation(issues)
-        return mutex.withLock { newTask(request.title.trim(), request.description, TaskStatus.TODO).also { tasks += it } }
+        return mutex.withLock {
+            newTask(request.title.trim(), request.description, TaskStatus.TODO).also { tasks += it }
+        }
     }
 
     override suspend fun update(id: String, request: UpdateTaskRequest): TaskItem {

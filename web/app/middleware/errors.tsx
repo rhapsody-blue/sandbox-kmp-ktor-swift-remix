@@ -15,9 +15,11 @@ export function renderErrors(): Middleware {
       return await next()
     } catch (error) {
       if (context.request.signal.aborted) throw error
-      console.error(`request.failed method=${context.method} path=${context.url.pathname} error_kind=${errorKind(error)}`)
-      let render = context.get(Renderer) as RenderFunction
-      let retryHref = context.method === 'GET' ? context.url.pathname + context.url.search : undefined
+      console.error(
+        `request.failed method=${context.method} path=${context.url.pathname} error_kind=${errorKind(error)}`,
+      )
+      const render = context.get(Renderer) as RenderFunction
+      const retryHref = context.method === 'GET' ? context.url.pathname + context.url.search : undefined
       return render(<ErrorPage retryHref={retryHref} />, { status: 500 })
     }
   }

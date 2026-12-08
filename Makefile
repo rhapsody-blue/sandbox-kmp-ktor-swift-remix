@@ -7,7 +7,9 @@ export KONAN_DATA_DIR := $(CURDIR)/.konan
 GRADLE := ./gradlew --console=plain
 IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
 
-.PHONY: up down logs shared-js seed test test-kotlin test-api test-web typecheck-web ios-project ios-build ios-test
+.PHONY: up down logs shared-js seed check test test-kotlin test-api test-web typecheck-web \
+	lint-kotlin format-kotlin lint-web format-web audit-web \
+	ios-check lint-ios format-ios ios-project ios-build ios-test
 
 up:
 	docker compose up -d
@@ -26,7 +28,17 @@ shared-js:
 seed:
 	docker compose exec api ./gradlew --console=plain :server:seed
 
+# Everything but iOS: lint, types, tests, and the npm audit. Needs `make up` (server tests). iOS: `make ios-check`.
+check: lint-kotlin test-kotlin test-api lint-web typecheck-web test-web audit-web
+
 test: test-kotlin test-api test-web
+
+# ktlint (rules in .editorconfig) over every module and the Gradle scripts.
+lint-kotlin:
+	$(GRADLE) ktlintCheck
+
+format-kotlin:
+	$(GRADLE) ktlintFormat
 
 # shared and presentation on jvm, js and iosSimulatorArm64.
 test-kotlin:
@@ -46,6 +58,27 @@ test-web: shared-js
 
 typecheck-web: shared-js
 	$(WEB_RUN) npm run typecheck
+
+# Biome: formatting, lint rules, and import order (web/biome.json).
+lint-web:
+	$(WEB_RUN) npm run lint
+
+format-web:
+	$(WEB_RUN) npm run format
+
+audit-web:
+	$(WEB_RUN) npm audit --no-update-notifier
+
+SWIFT_SOURCES := ios/TaskManager ios/TaskManagerTests ios/TaskManagerUITests
+
+# Swift formatting and lint rules (ios/.swift-format), then the simulator tests.
+ios-check: lint-ios ios-test
+
+lint-ios:
+	xcrun swift format lint --strict --configuration ios/.swift-format -r $(SWIFT_SOURCES)
+
+format-ios:
+	xcrun swift format format -i --configuration ios/.swift-format -r $(SWIFT_SOURCES)
 
 ios-project:
 	cd ios && xcodegen generate

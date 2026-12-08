@@ -6,8 +6,8 @@ import { createTestApp, unreachableTaskApi } from '../testing.ts'
 
 describe('task list', () => {
   it('shows the empty state without tasks', async () => {
-    let app = createTestApp()
-    let { status, html } = await app.get(routes.home.href())
+    const app = createTestApp()
+    const { status, html } = await app.get(routes.home.href())
 
     assert.equal(status, 200)
     assert.match(html, /<title>Task Manager<\/title>/)
@@ -16,11 +16,11 @@ describe('task list', () => {
   })
 
   it('lists tasks newest first with their status and a delete dialog per row', async () => {
-    let app = createTestApp()
-    let first = await app.taskApi.create('First', 'Details')
+    const app = createTestApp()
+    const first = await app.taskApi.create('First', 'Details')
     await app.taskApi.create('Second', null)
 
-    let { status, html } = await app.get(routes.home.href())
+    const { status, html } = await app.get(routes.home.href())
 
     assert.equal(status, 200)
     assert.ok(html.indexOf('Second') < html.indexOf('First'), 'newest first')
@@ -34,8 +34,8 @@ describe('task list', () => {
   })
 
   it('shows the unexpected error with Retry when the API is unreachable', async () => {
-    let app = createTestApp(unreachableTaskApi())
-    let { status, html } = await app.get('/?page=1')
+    const app = createTestApp(unreachableTaskApi())
+    const { status, html } = await app.get('/?page=1')
 
     assert.equal(status, 500)
     assert.match(html, /<title>Error \| Task Manager<\/title>/)
@@ -47,8 +47,8 @@ describe('task list', () => {
 
 describe('unknown URLs', () => {
   it('render "Page not found" with 404 and no sidebar', async () => {
-    let app = createTestApp()
-    let { status, html } = await app.get('/nope')
+    const app = createTestApp()
+    const { status, html } = await app.get('/nope')
 
     assert.equal(status, 404)
     assert.match(html, /<title>Page not found \| Task Manager<\/title>/)
@@ -59,9 +59,9 @@ describe('unknown URLs', () => {
 
 describe('cross-site request protection', () => {
   it('rejects a form post without the CSRF token', async () => {
-    let app = createTestApp()
+    const app = createTestApp()
     await app.token() // a session exists, but the form omits its token
-    let { status } = await app.request(routes.tasks.create.href(), {
+    const { status } = await app.request(routes.tasks.create.href(), {
       method: 'POST',
       body: new URLSearchParams({ title: 'Sneaky' }),
     })
@@ -71,8 +71,12 @@ describe('cross-site request protection', () => {
   })
 
   it('rejects a cross-site form post even with a token', async () => {
-    let app = createTestApp()
-    let { status } = await app.post(routes.tasks.create.href(), { title: 'Sneaky' }, { 'Sec-Fetch-Site': 'cross-site' })
+    const app = createTestApp()
+    const { status } = await app.post(
+      routes.tasks.create.href(),
+      { title: 'Sneaky' },
+      { 'Sec-Fetch-Site': 'cross-site' },
+    )
 
     assert.equal(status, 403)
     assert.equal((await app.taskApi.list()).length, 0)

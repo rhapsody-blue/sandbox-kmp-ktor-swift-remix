@@ -29,7 +29,7 @@ export interface ErrorMessageProps {
 
 export function ErrorMessage(handle: Handle<ErrorMessageProps>) {
   return () => {
-    let { message, retryHref } = handle.props
+    const { message, retryHref } = handle.props
     return (
       <div class={handle.props.class}>
         <AlertMessage>

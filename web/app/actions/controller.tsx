@@ -11,7 +11,7 @@ export default createController(routes, {
       return (await assets.fetch(context.request)) ?? new Response('Not Found', { status: 404 })
     },
     async home(context) {
-      let tasks = await context.taskApi.list()
+      const tasks = await context.taskApi.list()
       return context.render(<TaskListPage tasks={tasks} csrfToken={getCsrfToken(context)} />)
     },
   },

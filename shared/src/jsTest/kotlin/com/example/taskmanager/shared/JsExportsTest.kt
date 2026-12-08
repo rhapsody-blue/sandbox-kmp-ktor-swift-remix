@@ -1,9 +1,9 @@
 package com.example.taskmanager.shared
 
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlinx.coroutines.test.runTest
 
 class JsExportsTest {
     @Test
@@ -32,6 +32,12 @@ class JsExportsTest {
 
     @Test
     fun statusesInDisplayOrder() {
-        assertEquals(listOf("TODO" to "To do", "IN_PROGRESS" to "In progress", "DONE" to "Done"), taskStatuses().map { it.value to it.label })
+        assertEquals(
+            listOf("TODO" to "To do", "IN_PROGRESS" to "In progress", "DONE" to "Done"),
+            taskStatuses().map {
+                it.value to
+                    it.label
+            },
+        )
     }
 }

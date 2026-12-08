@@ -6,17 +6,18 @@ import com.example.taskmanager.shared.Patch
 import com.example.taskmanager.shared.TaskStatus
 import com.example.taskmanager.shared.UpdateTaskRequest
 import com.example.taskmanager.shared.ValidationIssue
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.Json
 
 class TaskRequestsTest {
     private fun json(text: String) = Json.parseToJsonElement(text)
 
-    private fun issuesOf(block: () -> Unit): List<ValidationIssue> = assertFailsWith<AppError.Validation> { block() }.issues
+    private fun issuesOf(block: () -> Unit): List<ValidationIssue> =
+        assertFailsWith<AppError.Validation>(block = block).issues
 
     @Test
     fun createTrimsTheTitleButNotTheDescription() {

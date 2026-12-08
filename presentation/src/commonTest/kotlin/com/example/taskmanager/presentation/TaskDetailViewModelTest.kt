@@ -2,12 +2,12 @@ package com.example.taskmanager.presentation
 
 import com.example.taskmanager.shared.ApiError
 import com.example.taskmanager.shared.InMemoryTaskApi
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 class TaskDetailViewModelTest : ViewModelTest() {
     private suspend fun firstTask(api: FakeTaskApi) = api.list().first().also { api.calls.clear() }

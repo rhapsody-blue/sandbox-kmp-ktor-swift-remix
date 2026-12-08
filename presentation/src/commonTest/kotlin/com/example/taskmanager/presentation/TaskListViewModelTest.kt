@@ -2,13 +2,14 @@ package com.example.taskmanager.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.example.taskmanager.shared.ApiError
+import com.example.taskmanager.shared.TaskItem
 import com.example.taskmanager.shared.ValidationIssue
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.test.runTest
 
 class TaskListViewModelTest : ViewModelTest() {
     @Test
@@ -17,7 +18,10 @@ class TaskListViewModelTest : ViewModelTest() {
         assertEquals(TaskListUiState.Loading, viewModel.state.value)
         viewModel.load()
         val loaded = assertIs<TaskListUiState.Loaded>(viewModel.state.value)
-        assertEquals(listOf("Prepare project proposal", "Review pull request", "Book flights"), loaded.tasks.map { it.title })
+        assertEquals(
+            listOf("Prepare project proposal", "Review pull request", "Book flights"),
+            loaded.tasks.map(TaskItem::title),
+        )
     }
 
     @Test

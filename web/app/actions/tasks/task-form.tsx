@@ -1,5 +1,5 @@
 import type { Handle } from 'remix/component'
-import { taskStatuses, type JsTask } from '#shared'
+import { type JsTask, taskStatuses } from '#shared'
 
 import { button, field } from '../../ui/classes.ts'
 import { ErrorMessage } from '../../ui/feedback.tsx'
@@ -19,8 +19,8 @@ export function valuesOf(task: JsTask): TaskFormValues {
 }
 
 export function readTaskForm(form: FormData, withStatus: boolean): TaskFormValues {
-  let text = (name: string) => {
-    let value = form.get(name)
+  const text = (name: string) => {
+    const value = form.get(name)
     return typeof value === 'string' ? value : ''
   }
   return {
@@ -55,7 +55,7 @@ export interface TaskFormProps {
  */
 export function TaskForm(handle: Handle<TaskFormProps>) {
   return () => {
-    let { action, method = 'POST', values, errors = {}, failed, submitLabel, cancelHref, csrfToken } = handle.props
+    const { action, method = 'POST', values, errors = {}, failed, submitLabel, cancelHref, csrfToken } = handle.props
 
     return (
       <form method="post" action={action} novalidate class="grid gap-5">

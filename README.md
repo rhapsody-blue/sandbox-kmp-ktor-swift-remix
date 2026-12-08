@@ -14,7 +14,7 @@ app, and a Remix 3 web app.
 | `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
 | `openapi/openapi.yaml` | API contract, served by Swagger UI |
 
-Status: Phase 4 (web and iOS apps on the task API).
+Status: Phase 5 (quality tools and docs). Authentication is a later, optional phase.
 
 ## Requirements
 
@@ -100,3 +100,34 @@ server needed) are separate because they take a few minutes:
 ```sh
 make ios-test
 ```
+
+## Quality checks
+
+Everything except iOS (ktlint, the Kotlin tests, the server tests, Biome, the
+TypeScript check, the web tests, and `npm audit`); needs `docker compose up`:
+
+```sh
+make check
+```
+
+iOS (`swift format lint --strict`, then `make ios-test`), on the host:
+
+```sh
+make ios-check
+```
+
+Fix formatting with `make format-kotlin` (ktlint), `make format-web` (Biome),
+and `make format-ios` (swift format). Rules live in `.editorconfig`,
+`web/biome.json`, and `ios/.swift-format`.
+
+## Production builds
+
+There is no production Dockerfile or deployment. To try production mode
+locally:
+
+- API: `./gradlew :server:installDist` builds `server/build/install/server`
+  (`bin/server` plus `lib/`); it needs `DATABASE_URL` and reads `PORT`
+  (default 3011), and migrates the database on startup.
+- Web: `npm start` in `web/` builds minified CSS and serves with
+  `NODE_ENV=production` (fingerprinted, long-cached assets). It needs
+  `SESSION_SECRET` and `API_URL` (the API root without `/api`) and reads `PORT`.

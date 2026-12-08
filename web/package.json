@@ -10,7 +10,9 @@
     "start": "npm run css -- --minify && NODE_ENV=production node --import remix/node-tsx server.ts",
     "css": "tailwindcss --input app/styles/app.css --output app/styles/public/app.css",
     "test": "NODE_ENV=test remix test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write ."
   },
   "engines": {
     "node": ">=24.3.0"
@@ -19,6 +21,7 @@
     "remix": "3.4.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@tailwindcss/cli": "4.3.5",
     "@types/node": "24.19.4",
     "tailwindcss": "4.3.5",
