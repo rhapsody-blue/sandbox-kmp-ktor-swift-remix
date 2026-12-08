@@ -7,7 +7,7 @@ export KONAN_DATA_DIR := $(CURDIR)/.konan
 GRADLE := ./gradlew --console=plain
 IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
 
-.PHONY: up down logs shared-js seed test test-kotlin test-api test-web typecheck-web ios-project ios-build
+.PHONY: up down logs shared-js seed test test-kotlin test-api test-web typecheck-web ios-project ios-build ios-test
 
 up:
 	docker compose up -d
@@ -52,4 +52,9 @@ ios-project:
 
 ios-build: ios-project
 	xcodebuild build -project ios/TaskManager.xcodeproj -scheme TaskManager \
+		-destination '$(IOS_DESTINATION)' -derivedDataPath ios/build -quiet
+
+# Swift bridge tests and the UI tests (in-memory API, no server needed). Takes a few minutes.
+ios-test: ios-project
+	xcodebuild test -project ios/TaskManager.xcodeproj -scheme TaskManager \
 		-destination '$(IOS_DESTINATION)' -derivedDataPath ios/build -quiet

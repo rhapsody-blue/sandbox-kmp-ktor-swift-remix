@@ -17,11 +17,28 @@ targets:
     platform: iOS
     sources:
       - TaskManager
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    info:
+      path: TaskManager/Info.plist
+      properties:
+        CFBundleDisplayName: Task Manager
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Read by AppEnvironment; set per configuration in Config/*.xcconfig.
+        APIBaseURL: $(API_BASE_URL)
+        # Allows plain HTTP to localhost only (the local Compose API).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Task Manager
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.sandboxkmp.TaskManager
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
         # The Gradle build phase writes outside the sandbox (Gradle and Kotlin/Native caches).
         ENABLE_USER_SCRIPT_SANDBOXING: NO
     preBuildScripts:
@@ -31,3 +48,42 @@ targets:
           cd "$SRCROOT/.."
           export KONAN_DATA_DIR="$SRCROOT/../.konan"
           ./gradlew --console=plain :presentation:embedSwiftExportForXcode
+  # Tests of the Swift bridge models, hosted in the app (they need its Kotlin modules).
+  TaskManagerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - TaskManagerTests
+    dependencies:
+      - target: TaskManager
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.sandboxkmp.TaskManagerTests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: $(TEST_HOST)
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/TaskManager.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TaskManager
+  TaskManagerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - TaskManagerUITests
+    dependencies:
+      - target: TaskManager
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.sandboxkmp.TaskManagerUITests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  TaskManager:
+    build:
+      targets:
+        TaskManager: all
+        TaskManagerTests: [test]
+        TaskManagerUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - TaskManagerTests
+        - TaskManagerUITests

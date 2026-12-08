@@ -14,8 +14,7 @@ app, and a Remix 3 web app.
 | `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
 | `openapi/openapi.yaml` | API contract, served by Swagger UI |
 
-Status: Phase 3 (web app on the task API). The iOS shell still uses in-memory
-sample tasks; it moves to the API in Phase 4.
+Status: Phase 4 (web and iOS apps on the task API).
 
 ## Requirements
 
@@ -63,6 +62,9 @@ on startup. After changing server code, restart it with `docker compose restart 
 
 Generate the Xcode project, then build and run the `TaskManager` scheme in
 Xcode (iOS 18 or later). The build runs Gradle to compile the Kotlin code first.
+The app talks to the API at `http://localhost:3011/api` (`ios/Config/*.xcconfig`),
+which the simulator reaches while `docker compose up` runs; a physical device
+can't reach it.
 
 ```sh
 make ios-project
@@ -90,4 +92,11 @@ create a fresh database per test. To run only them:
 
 ```sh
 make test-api
+```
+
+The iOS tests (Swift bridge tests and UI tests against an in-memory API, no
+server needed) are separate because they take a few minutes:
+
+```sh
+make ios-test
 ```
