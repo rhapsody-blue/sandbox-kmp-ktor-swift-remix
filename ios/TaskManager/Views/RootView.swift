@@ -1,8 +1,25 @@
 import Shared
 import SwiftUI
 
-/// Navigation root: the task list, with task details pushed by id.
+/// The sign-in screen, or the task screens of the signed-in user.
 struct RootView: View {
+    @Environment(AuthModel.self) private var auth
+    let api: any TaskApi
+
+    var body: some View {
+        switch auth.state.sealedType() {
+        case .signedOut:
+            SignInView()
+        case .signedIn(let signedIn):
+            // A new user gets fresh screens, so no tasks carry over between accounts.
+            SignedInView(api: api)
+                .id(signedIn.value.user.id)
+        }
+    }
+}
+
+/// Navigation root after signing in: the task list, with task details pushed by id.
+private struct SignedInView: View {
     let api: any TaskApi
     @State private var list: TaskListModel
     @State private var path: [String] = []

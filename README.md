@@ -14,7 +14,7 @@ app, and a Remix 3 web app.
 | `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
 | `openapi/openapi.yaml` | API contract, served by Swagger UI |
 
-Status: Phase 5 (quality tools and docs). Authentication is a later, optional phase.
+Status: Phase 6 (authentication) done: every user signs in and sees only their own tasks.
 
 ## Requirements
 
@@ -36,10 +36,38 @@ docker compose up
 | <http://localhost:3011/api/health> | API health check |
 | <http://localhost:8085/> | Swagger UI for `openapi/openapi.yaml` (proxies `/api/` to the API) |
 
+Create the development users and their sample tasks, then sign in (in the web
+app and the iOS app) as `alice@example.com` or `bob@example.com` with the
+password `password`. Each user sees only their own tasks; an admin sees all of
+them. The seed adds only what is missing, so it can be run again:
+
+```sh
+make seed
+```
+
+Manage users with `make users`:
+
+```sh
+make users ARGS="create carol@example.com 'a long password' Carol"
+```
+
+```sh
+make users ARGS="grant-admin alice@example.com"
+```
+
+`revoke-admin EMAIL` takes the role back. Roles are read on every request, so
+a change applies without signing in again ("Signed in as … (admin)" updates on
+the next page load or app launch).
+
 The web app renders every page on the server and uses plain HTML forms, so it
-works without JavaScript. Its forms are protected against CSRF with a signed
-session cookie; outside development (`npm start`), set `SESSION_SECRET` to a
-random string.
+works without JavaScript. Its session cookie (signed, HttpOnly) holds the CSRF
+token and the API tokens; outside development (`npm start`), set
+`SESSION_SECRET` to a random string.
+
+The API signs access tokens (15 minutes) with `JWT_SECRET`; Compose sets a
+development value. Refresh tokens last 30 days, are single use, and are
+revoked on logout. Swagger UI can call the task endpoints after
+`POST /api/auth/password`: copy the `accessToken` into Authorize.
 
 Host ports are chosen so this sandbox can run next to the others: web 3010,
 API 3011, PostgreSQL 5440, Swagger UI 8085. The web server restarts on source
@@ -47,12 +75,6 @@ changes. After changing `shared`, rebuild its JavaScript output for the web app:
 
 ```sh
 make shared-js
-```
-
-Sample tasks for the API (adds only the missing ones, so it can be run again):
-
-```sh
-make seed
 ```
 
 The API applies its database migrations (`server/src/main/resources/db/migration`)
@@ -64,7 +86,9 @@ Generate the Xcode project, then build and run the `TaskManager` scheme in
 Xcode (iOS 18 or later). The build runs Gradle to compile the Kotlin code first.
 The app talks to the API at `http://localhost:3011/api` (`ios/Config/*.xcconfig`),
 which the simulator reaches while `docker compose up` runs; a physical device
-can't reach it.
+can't reach it. Sign in with a development user (see above); the session is
+kept in the Keychain, so the app stays signed in across launches until you log
+out from the account menu.
 
 ```sh
 make ios-project
@@ -94,7 +118,7 @@ create a fresh database per test. To run only them:
 make test-api
 ```
 
-The iOS tests (Swift bridge tests and UI tests against an in-memory API, no
+The iOS tests (Swift bridge tests and UI tests against in-memory APIs, no
 server needed) are separate because they take a few minutes:
 
 ```sh
@@ -126,8 +150,9 @@ There is no production Dockerfile or deployment. To try production mode
 locally:
 
 - API: `./gradlew :server:installDist` builds `server/build/install/server`
-  (`bin/server` plus `lib/`); it needs `DATABASE_URL` and reads `PORT`
-  (default 3011), and migrates the database on startup.
+  (`bin/server` plus `lib/`); it needs `DATABASE_URL` and `JWT_SECRET` (at
+  least 32 bytes, random) and reads `PORT` (default 3011), and migrates the
+  database on startup.
 - Web: `npm start` in `web/` builds minified CSS and serves with
   `NODE_ENV=production` (fingerprinted, long-cached assets). It needs
   `SESSION_SECRET` and `API_URL` (the API root without `/api`) and reads `PORT`.

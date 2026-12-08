@@ -1,4 +1,5 @@
 // swift-format-ignore-file: AvoidRetroactiveConformances
+
 import Presentation
 
 // Swift export marks every Kotlin class non-Sendable, so the main actor can't await a ViewModel's
@@ -10,3 +11,4 @@ import Presentation
 extension TaskListViewModel: @retroactive @unchecked Sendable {}
 extension TaskDetailViewModel: @retroactive @unchecked Sendable {}
 extension TaskFormViewModel: @retroactive @unchecked Sendable {}
+extension AuthViewModel: @retroactive @unchecked Sendable {}

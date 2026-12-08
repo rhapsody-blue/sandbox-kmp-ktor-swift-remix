@@ -1,3 +1,4 @@
+import Foundation
 import Presentation
 import Shared
 import Testing
@@ -5,7 +6,7 @@ import Testing
 @testable import TaskManager
 
 /// The Swift bridge models mirror their Kotlin ViewModels' StateFlows (the state logic itself is
-/// tested in Kotlin). Runs against `shared`'s in-memory API.
+/// tested in Kotlin). Runs against `shared`'s in-memory APIs, plus the real Keychain.
 @MainActor
 struct BridgeModelTests {
     @Test func listMirrorsLoadingAndDeleting() async throws {
@@ -68,6 +69,51 @@ struct BridgeModelTests {
         model.viewModel.submit()
         try await eventually { model.state.savedTask != nil }
         #expect(model.state.savedTask?.title == "Write tests")
+    }
+}
+
+@MainActor
+struct AuthModelTests {
+    private func makeModel(storage: any TokenStorage = createInMemoryTokenStorage()) -> AuthModel {
+        AuthModel(tokens: createTokenManager(auth: createInMemoryAuthApi(), storage: storage))
+    }
+
+    @Test func mirrorsSignInErrorsAndSignOut() async throws {
+        let model = makeModel()
+        let observing = Task { await model.observe() }
+        defer { observing.cancel() }
+        #expect(model.user == nil)
+
+        model.viewModel.signIn(email: "", password: "")
+        try await eventually { model.fieldErrors["email"] == "Email address is required" }
+        model.viewModel.signIn(email: "alice@example.com", password: "wrong")
+        try await eventually { model.signIn.errorMessage == "Try another email address or password." }
+
+        model.viewModel.signIn(email: "alice@example.com", password: "password")
+        try await eventually { model.user?.email == "alice@example.com" }
+        #expect(model.signIn.errorMessage == nil)
+
+        model.viewModel.signOut()
+        try await eventually { model.user == nil }
+        #expect(model.notice == nil)
+    }
+
+    @Test func theKeychainKeepsTheSessionUntilSignOut() async throws {
+        let storage = createKeychainTokenStorage(service: "com.example.sandboxkmp.tests.\(UUID().uuidString)")
+        let first = makeModel(storage: storage)
+        let observing = Task { await first.observe() }
+        defer { observing.cancel() }
+        first.viewModel.signIn(email: "bob@example.com", password: "password")
+        try await eventually { first.user != nil }
+
+        // A new launch starts signed in, with the stored user.
+        let restored = makeModel(storage: storage)
+        #expect(restored.user?.email == "bob@example.com")
+
+        first.viewModel.signOut()
+        try await eventually { first.user == nil }
+        try await eventually { storage.load() == nil }
+        #expect(makeModel(storage: storage).user == nil)
     }
 }
 

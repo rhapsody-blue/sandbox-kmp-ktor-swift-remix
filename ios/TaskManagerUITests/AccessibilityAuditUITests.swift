@@ -1,7 +1,7 @@
 import XCTest
 
 /// Runs Xcode's accessibility audit (contrast, Dynamic Type, labels, hit areas, ...) on every
-/// screen, against the in-memory API. Ported from sandbox-swift-axum without the sign-in screen.
+/// screen, against the in-memory APIs. Ported from sandbox-swift-axum.
 @MainActor
 final class AccessibilityAuditUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -19,7 +19,18 @@ final class AccessibilityAuditUITests: XCTestCase {
     }
 
     func testEveryScreenPassesTheAudit() throws {
+        XCTAssertTrue(app.staticTexts["Welcome to Task Manager"].waitForExistence(timeout: 10))
+        try audit("sign in")
+
+        let email = app.textFields["sign_in_email"]
+        email.tap()
+        email.typeText("alice@example.com")
+        let password = app.secureTextFields["sign_in_password"]
+        password.tap()
+        password.typeText("password")
+        app.buttons["sign_in_submit"].tap()
         XCTAssertTrue(app.staticTexts["No tasks yet"].waitForExistence(timeout: 10))
+        app.dismissSavePasswordPrompt()
         try audit("empty list")
 
         app.buttons["Create task"].tap()

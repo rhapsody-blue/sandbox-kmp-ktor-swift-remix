@@ -2,8 +2,9 @@ import Presentation
 import Shared
 import SwiftUI
 
-/// The task list (ported from sandbox-swift-axum without the account menu).
+/// The task list with the account menu (ported from sandbox-swift-axum).
 struct TaskListView: View {
+    @Environment(AuthModel.self) private var auth
     let model: TaskListModel
     let api: any TaskApi
     /// Called with a task created from this screen.
@@ -41,6 +42,7 @@ struct TaskListView: View {
         .overlay { overlay }
         .navigationTitle("Tasks")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) { accountMenu }
             ToolbarItem(placement: .primaryAction) {
                 Button("New task", systemImage: "plus") { isCreating = true }
             }
@@ -57,6 +59,22 @@ struct TaskListView: View {
             model.viewModel.delete(id: task.id)
         }
         .deleteErrorAlert(model.deleteError) { model.viewModel.dismissDeleteError() }
+    }
+
+    /// "Signed in as EMAIL (admin)" and Log out, like the web app's sidebar.
+    private var accountMenu: some View {
+        Menu {
+            if let user = auth.user {
+                Section("Signed in as \(user.signInName)\(user.isAdmin ? " (admin)" : "")") {
+                    Button("Log out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        auth.viewModel.signOut()
+                    }
+                }
+            }
+        } label: {
+            Label("Account", systemImage: "person.crop.circle")
+        }
+        .accessibilityIdentifier("account_menu")
     }
 
     @ViewBuilder private var overlay: some View {
@@ -126,4 +144,6 @@ private struct ErrorRow: View {
     NavigationStack {
         TaskListView(model: TaskListModel(api: api), api: api) { _ in }
     }
+    .environment(
+        AuthModel(tokens: createTokenManager(auth: createInMemoryAuthApi(), storage: createInMemoryTokenStorage())))
 }
