@@ -2,13 +2,22 @@ package com.example.taskmanager.server
 
 import java.net.URI
 
-/** Settings from the environment: `PORT` (default 3011) and `DATABASE_URL`. `LOG_LEVEL` is read by logback.xml. */
-data class Config(val port: Int, val database: DatabaseUrl) {
+/**
+ * Settings from the environment: `PORT` (default 3011), `DATABASE_URL`, and `JWT_SECRET` (the HS256 key
+ * for access tokens, at least 32 bytes). `LOG_LEVEL` is read by logback.xml.
+ */
+data class Config(val port: Int, val database: DatabaseUrl, val jwtSecret: String) {
+    override fun toString(): String = "Config(port=$port, database=$database)"
+
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
             port = env["PORT"]?.toInt() ?: 3011,
-            database = DatabaseUrl.parse(env["DATABASE_URL"] ?: error("DATABASE_URL is not set")),
+            database = databaseFromEnv(env),
+            jwtSecret = env["JWT_SECRET"] ?: error("JWT_SECRET is not set"),
         )
+
+        fun databaseFromEnv(env: Map<String, String> = System.getenv()): DatabaseUrl =
+            DatabaseUrl.parse(env["DATABASE_URL"] ?: error("DATABASE_URL is not set"))
     }
 }
 

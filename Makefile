@@ -7,7 +7,7 @@ export KONAN_DATA_DIR := $(CURDIR)/.konan
 GRADLE := ./gradlew --console=plain
 IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
 
-.PHONY: up down logs shared-js seed check test test-kotlin test-api test-web typecheck-web \
+.PHONY: up down logs shared-js seed users check test test-kotlin test-api test-web typecheck-web \
 	lint-kotlin format-kotlin lint-web format-web audit-web \
 	ios-check lint-ios format-ios ios-project ios-build ios-test
 
@@ -24,9 +24,15 @@ logs:
 shared-js:
 	$(GRADLE) :shared:exportToWeb
 
-# Insert the sample tasks that are missing (idempotent). Needs `make up`.
+# Development users alice@example.com / bob@example.com (password `password`) and their sample
+# tasks; adds only what is missing. Needs `make up`.
 seed:
-	docker compose exec api ./gradlew --console=plain :server:seed
+	docker compose exec api ./gradlew --console=plain -q :server:users --args=seed
+
+# User administration, e.g. make users ARGS="create carol@example.com secret-password Carol",
+# ARGS="grant-admin carol@example.com", ARGS="revoke-admin carol@example.com".
+users:
+	docker compose exec api ./gradlew --console=plain -q :server:users --args="$(ARGS)"
 
 # Everything but iOS: lint, types, tests, and the npm audit. Needs `make up` (server tests). iOS: `make ios-check`.
 check: lint-kotlin test-kotlin test-api lint-web typecheck-web test-web audit-web

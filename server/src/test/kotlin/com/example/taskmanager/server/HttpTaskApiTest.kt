@@ -7,6 +7,8 @@ import com.example.taskmanager.shared.Patch
 import com.example.taskmanager.shared.TaskStatus
 import com.example.taskmanager.shared.UpdateTaskRequest
 import com.example.taskmanager.shared.ValidationIssue
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.bearerAuth
 import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +17,10 @@ import kotlin.test.assertNull
 
 /** shared's [HttpTaskApi] (what the web and iOS apps use) against the real routes and database. */
 class HttpTaskApiTest {
-    private fun TestApp.api() = HttpTaskApi("http://localhost/api", client)
+    private fun TestApp.api() = HttpTaskApi(
+        "http://localhost/api",
+        client.config { defaultRequest { bearerAuth(keys.signAccessToken(user.id)) } },
+    )
 
     @Test
     fun crudRoundTrip() = testApp {

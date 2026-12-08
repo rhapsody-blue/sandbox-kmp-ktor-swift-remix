@@ -1,6 +1,7 @@
 package com.example.taskmanager.server
 
 import com.example.taskmanager.shared.ValidationIssue
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -14,6 +15,9 @@ import java.sql.SQLException
 
 /** Expected failures, turned into the contract's JSON bodies (`Error` / `ValidationError` in openapi.yaml). */
 sealed class AppError(message: String) : RuntimeException(message, null, false, false) {
+    /** 401 `{ error }` with `WWW-Authenticate: Bearer`. */
+    class Unauthorized(message: String) : AppError(message)
+
     /** 404 `{ error }`. */
     class NotFound(message: String) : AppError(message)
 
@@ -36,6 +40,10 @@ fun Application.installErrorHandling() {
     install(StatusPages) {
         exception<AppError> { call, error ->
             when (error) {
+                is AppError.Unauthorized -> {
+                    call.response.headers.append(HttpHeaders.WWWAuthenticate, "Bearer")
+                    call.respond(HttpStatusCode.Unauthorized, ErrorBody(error.message!!))
+                }
                 is AppError.NotFound -> call.respond(HttpStatusCode.NotFound, ErrorBody(error.message!!))
                 is AppError.MalformedJson -> call.respond(HttpStatusCode.BadRequest, ErrorBody(error.message!!))
                 is AppError.Validation ->

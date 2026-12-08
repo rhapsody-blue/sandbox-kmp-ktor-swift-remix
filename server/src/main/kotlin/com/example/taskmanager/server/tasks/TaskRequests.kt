@@ -1,6 +1,8 @@
 package com.example.taskmanager.server.tasks
 
 import com.example.taskmanager.server.AppError
+import com.example.taskmanager.server.asObject
+import com.example.taskmanager.server.stringOrNull
 import com.example.taskmanager.shared.CreateTaskRequest
 import com.example.taskmanager.shared.Patch
 import com.example.taskmanager.shared.TaskStatus
@@ -49,11 +51,6 @@ fun parseUpdate(body: JsonElement): UpdateTaskRequest {
 /** True when the update changes nothing (an empty body). */
 val UpdateTaskRequest.isEmpty: Boolean
     get() = title is Patch.Unchanged && description is Patch.Unchanged && status is Patch.Unchanged
-
-private fun JsonElement.asObject(): JsonObject =
-    this as? JsonObject ?: throw AppError.Validation(listOf(ValidationIssue("", "Expected an object")))
-
-private fun JsonElement.stringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun title(value: JsonElement, issues: MutableList<ValidationIssue>): String? {
     val raw = value.stringOrNull() ?: run {

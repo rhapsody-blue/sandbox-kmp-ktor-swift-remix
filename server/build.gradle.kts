@@ -21,6 +21,9 @@ dependencies {
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.server.call.id)
     implementation(libs.ktor.server.call.logging)
+    implementation(libs.ktor.server.auth)
+    implementation(libs.ktor.server.auth.jwt)
+    implementation(libs.bouncycastle.prov)
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)
     implementation(libs.exposed.java.time)
@@ -43,10 +46,11 @@ tasks.test {
     }
 }
 
-// Idempotent development data: `./gradlew :server:seed` (DATABASE_URL must be set).
-tasks.register<JavaExec>("seed") {
+// User administration and development data (DATABASE_URL must be set), e.g.
+// `./gradlew :server:users --args="create carol@example.com secret-password Carol"`. See Users.kt.
+tasks.register<JavaExec>("users") {
     group = "application"
-    description = "Inserts the sample tasks that are missing."
+    description = "Seeds development users and tasks, creates users, and changes roles."
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "com.example.taskmanager.server.SeedKt"
+    mainClass = "com.example.taskmanager.server.UsersKt"
 }

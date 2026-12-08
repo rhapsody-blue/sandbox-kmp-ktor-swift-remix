@@ -1,6 +1,11 @@
 package com.example.taskmanager.server
 
+import com.example.taskmanager.server.auth.RefreshTokenRepository
+import com.example.taskmanager.server.auth.TokenKeys
+import com.example.taskmanager.server.auth.authRoutes
+import com.example.taskmanager.server.auth.installAuthentication
 import com.example.taskmanager.server.tasks.taskRoutes
+import com.example.taskmanager.server.users.UserRepository
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -29,10 +34,12 @@ fun main() {
     val config = Config.fromEnv()
     val database = AppDatabase(config.database)
     database.migrate()
-    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { module(database.exposed) }.start(wait = true)
+    val keys = TokenKeys(config.jwtSecret)
+    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { module(database.exposed, keys) }.start(wait = true)
 }
 
-fun Application.module(database: Database) {
+fun Application.module(database: Database, keys: TokenKeys) {
+    val users = UserRepository(database)
     install(SecurityHeaders)
     install(ContentNegotiation) { json() }
     install(CallId) {
@@ -49,9 +56,11 @@ fun Application.module(database: Database) {
         format { call -> "${call.request.httpMethod.value} ${call.request.path()} ${call.response.status()?.value}" }
     }
     installErrorHandling()
+    installAuthentication(keys, users)
     routing {
         route("/api") {
             get("/health") { call.respond(HealthBody("ok")) }
+            authRoutes(keys, users, RefreshTokenRepository(database))
             taskRoutes(database)
         }
     }
