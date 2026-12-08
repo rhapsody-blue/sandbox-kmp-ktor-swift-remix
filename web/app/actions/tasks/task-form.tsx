@@ -3,6 +3,7 @@ import { type JsTask, taskStatuses } from '#shared'
 
 import { button, field } from '../../ui/classes.ts'
 import { ErrorMessage } from '../../ui/feedback.tsx'
+import { FieldError, invalid } from '../../ui/fields.tsx'
 import { Check, ChevronDown } from '../../ui/icons.tsx'
 import { CsrfField } from '../../ui/tasks.tsx'
 
@@ -138,17 +139,4 @@ export function TaskForm(handle: Handle<TaskFormProps>) {
       </form>
     )
   }
-}
-
-function invalid(message: string | undefined, errorId: string) {
-  return message ? { 'aria-invalid': 'true' as const, 'aria-describedby': errorId } : {}
-}
-
-function FieldError(handle: Handle<{ id: string; message?: string }>) {
-  return () =>
-    handle.props.message ? (
-      <p id={handle.props.id} class="text-xs font-normal text-destructive">
-        {handle.props.message}
-      </p>
-    ) : null
 }

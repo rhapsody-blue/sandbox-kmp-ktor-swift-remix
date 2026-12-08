@@ -11,7 +11,8 @@ import { descriptionOf, readTaskForm, valuesOf } from './task-form.tsx'
 
 // Forms post and redirect (303) on success. Invalid input is shown again with its errors (422): first
 // `shared`'s rules, then the API's 400 issues. An unknown task is "Task not found." (404); other
-// failures on save keep the input and show an alert (500); everything else reaches `renderErrors()`.
+// failures on save keep the input and show an alert (500); an ended session goes back to the login page
+// (`authenticate()`); everything else reaches `renderErrors()`.
 
 export default createController(routes.tasks, {
   actions: {
@@ -28,6 +29,7 @@ export default createController(routes.tasks, {
           const task = await context.taskApi.create(values.title, descriptionOf(values))
           return redirect(routes.tasks.show.href({ id: task.id }), 303)
         } catch (error) {
+          if (isApiError(error, 'unauthorized')) throw error
           if (!isApiError(error, 'validation')) {
             logSaveFailure('create', error)
             return context.render(<NewTaskPage values={values} failed csrfToken={csrfToken} />, { status: 500 })
@@ -64,6 +66,7 @@ export default createController(routes.tasks, {
           return redirect(routes.tasks.show.href({ id }), 303)
         } catch (error) {
           if (isApiError(error, 'notFound')) return context.render(<TaskNotFound />, { status: 404 })
+          if (isApiError(error, 'unauthorized')) throw error
           if (!isApiError(error, 'validation')) {
             logSaveFailure('update', error)
             return context.render(<EditTaskPage id={id} values={values} failed csrfToken={csrfToken} />, {

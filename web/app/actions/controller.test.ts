@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { routes } from '../routes.ts'
-import { createTestApp, unreachableTaskApi } from '../testing.ts'
+import { createTestApp, unreachableBackend } from '../testing.ts'
 
 describe('task list', () => {
   it('shows the empty state without tasks', async () => {
@@ -17,8 +17,8 @@ describe('task list', () => {
 
   it('lists tasks newest first with their status and a delete dialog per row', async () => {
     const app = createTestApp()
-    const first = await app.taskApi.create('First', 'Details')
-    await app.taskApi.create('Second', null)
+    const first = await (await app.tasks()).create('First', 'Details')
+    await (await app.tasks()).create('Second', null)
 
     const { status, html } = await app.get(routes.home.href())
 
@@ -34,7 +34,7 @@ describe('task list', () => {
   })
 
   it('shows the unexpected error with Retry when the API is unreachable', async () => {
-    const app = createTestApp(unreachableTaskApi())
+    const app = createTestApp({ backend: unreachableBackend() })
     const { status, html } = await app.get('/?page=1')
 
     assert.equal(status, 500)
@@ -67,7 +67,7 @@ describe('cross-site request protection', () => {
     })
 
     assert.equal(status, 403)
-    assert.equal((await app.taskApi.list()).length, 0)
+    assert.equal((await (await app.tasks()).list()).length, 0)
   })
 
   it('rejects a cross-site form post even with a token', async () => {
@@ -79,6 +79,6 @@ describe('cross-site request protection', () => {
     )
 
     assert.equal(status, 403)
-    assert.equal((await app.taskApi.list()).length, 0)
+    assert.equal((await (await app.tasks()).list()).length, 0)
   })
 })

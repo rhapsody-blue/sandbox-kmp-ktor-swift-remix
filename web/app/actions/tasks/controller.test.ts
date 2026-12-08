@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { routes } from '../../routes.ts'
-import { createTestApp, unreachableTaskApi } from '../../testing.ts'
+import { createTestApp, unreachableBackend } from '../../testing.ts'
 
 const MISSING_ID = '0196f0b4-8a4e-7c1a-9b2f-2d1e0c9a7b11'
 
@@ -21,7 +21,7 @@ describe('creating a task', () => {
     const app = createTestApp()
     const { status, location } = await app.post(routes.tasks.create.href(), { title: '  Write docs ', description: '' })
 
-    const [task] = await app.taskApi.list()
+    const [task] = await (await app.tasks()).list()
     assert.equal(status, 303)
     assert.equal(location, routes.tasks.show.href({ id: task.id }))
     assert.equal(task.title, 'Write docs')
@@ -41,11 +41,11 @@ describe('creating a task', () => {
     assert.match(html, /Description must be 2000 characters or fewer/)
     assert.match(html, /id="task_title"[^>]*aria-invalid="true" aria-describedby="task_title_error"/)
     assert.match(html, /x{2001}<\/textarea>/)
-    assert.equal((await app.taskApi.list()).length, 0)
+    assert.equal((await (await app.tasks()).list()).length, 0)
   })
 
   it('keeps the input and shows an alert when the API is unreachable (500)', async () => {
-    const app = createTestApp(unreachableTaskApi())
+    const app = createTestApp({ backend: unreachableBackend() })
     const { status, html } = await app.post(routes.tasks.create.href(), { title: 'Keep me', description: 'And me' })
 
     assert.equal(status, 500)
@@ -59,7 +59,7 @@ describe('creating a task', () => {
 describe('task details', () => {
   it('shows the task with its actions', async () => {
     const app = createTestApp()
-    const task = await app.taskApi.create('Read <docs> & "notes"', null)
+    const task = await (await app.tasks()).create('Read <docs> & "notes"', null)
     const { status, html } = await app.get(routes.tasks.show.href({ id: task.id }))
 
     assert.equal(status, 200)
@@ -84,7 +84,7 @@ describe('task details', () => {
 describe('editing a task', () => {
   it('shows the form with the current values', async () => {
     const app = createTestApp()
-    const task = await app.taskApi.create('Edit me', 'Notes')
+    const task = await (await app.tasks()).create('Edit me', 'Notes')
     const { status, html } = await app.get(routes.tasks.edit.href({ id: task.id }))
 
     assert.equal(status, 200)
@@ -98,7 +98,7 @@ describe('editing a task', () => {
 
   it('saves the changes and redirects to the task (303)', async () => {
     const app = createTestApp()
-    const task = await app.taskApi.create('Edit me', 'Notes')
+    const task = await (await app.tasks()).create('Edit me', 'Notes')
     const { status, location } = await app.post(routes.tasks.update.href({ id: task.id }), {
       _method: 'PUT',
       title: 'Edited',
@@ -106,7 +106,7 @@ describe('editing a task', () => {
       status: 'IN_PROGRESS',
     })
 
-    const saved = await app.taskApi.get(task.id)
+    const saved = await (await app.tasks()).get(task.id)
     assert.equal(status, 303)
     assert.equal(location, routes.tasks.show.href({ id: task.id }))
     assert.equal(saved.title, 'Edited')
@@ -116,7 +116,7 @@ describe('editing a task', () => {
 
   it('shows validation errors, including an unknown status (422)', async () => {
     const app = createTestApp()
-    const task = await app.taskApi.create('Edit me', null)
+    const task = await (await app.tasks()).create('Edit me', null)
     const path = routes.tasks.update.href({ id: task.id })
 
     const blank = await app.post(path, { _method: 'PUT', title: '', description: '', status: 'DONE' })
@@ -127,7 +127,7 @@ describe('editing a task', () => {
     const unknown = await app.post(path, { _method: 'PUT', title: 'Fine', description: '', status: 'ARCHIVED' })
     assert.equal(unknown.status, 422)
     assert.match(unknown.html, /<p id="task_status_error"[^>]*>Status must be one of TODO, IN_PROGRESS, DONE<\/p>/)
-    assert.equal((await app.taskApi.get(task.id)).title, 'Edit me')
+    assert.equal((await (await app.tasks()).get(task.id)).title, 'Edit me')
   })
 
   it('shows "Task not found." (404) for an unknown task', async () => {
@@ -148,12 +148,12 @@ describe('editing a task', () => {
 describe('deleting a task', () => {
   it('deletes it and redirects to the list (303)', async () => {
     const app = createTestApp()
-    const task = await app.taskApi.create('Remove me', null)
+    const task = await (await app.tasks()).create('Remove me', null)
     const { status, location } = await app.post(routes.tasks.destroy.href({ id: task.id }), { _method: 'DELETE' })
 
     assert.equal(status, 303)
     assert.equal(location, routes.home.href())
-    assert.equal((await app.taskApi.list()).length, 0)
+    assert.equal((await (await app.tasks()).list()).length, 0)
   })
 
   it('treats an already deleted task as deleted', async () => {
@@ -165,7 +165,7 @@ describe('deleting a task', () => {
   })
 
   it('shows the unexpected error without Retry when the API is unreachable (500)', async () => {
-    const app = createTestApp(unreachableTaskApi())
+    const app = createTestApp({ backend: unreachableBackend() })
     const { status, html } = await app.post(routes.tasks.destroy.href({ id: MISSING_ID }), { _method: 'DELETE' })
 
     assert.equal(status, 500)

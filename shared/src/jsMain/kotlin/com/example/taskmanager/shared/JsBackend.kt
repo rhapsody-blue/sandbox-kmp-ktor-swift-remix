@@ -83,11 +83,12 @@ fun createHttpBackend(baseUrl: String): JsBackend = JsBackend(HttpAuthApi(baseUr
 
 /**
  * Each account has its own [InMemoryTaskApi] (with sample tasks if [sampleData]), reachable only
- * with a token [InMemoryAuthApi] accepts.
+ * with a token [InMemoryAuthApi] accepts. Access tokens last [accessTokenSeconds] (the API's 900;
+ * 0 makes every request refresh).
  */
 @JsExport
-fun createInMemoryBackend(sampleData: Boolean): JsInMemoryBackend {
-    val auth = InMemoryAuthApi()
+fun createInMemoryBackend(sampleData: Boolean, accessTokenSeconds: Int = 900): JsInMemoryBackend {
+    val auth = InMemoryAuthApi(expiresInSeconds = accessTokenSeconds.toLong())
     val apis = mutableMapOf<String, TaskApi>()
     return JsInMemoryBackend(auth) { tokens ->
         AuthorizedTaskApi(tokens) { token -> apis.getOrPut(auth.currentUser(token).id) { InMemoryTaskApi(sampleData) } }

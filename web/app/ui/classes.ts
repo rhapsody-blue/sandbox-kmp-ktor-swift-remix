@@ -24,6 +24,8 @@ const BUTTON_SIZES = {
   default: 'h-8 justify-center gap-2 px-2.5 text-sm',
   form: 'h-9 justify-center gap-2 px-3 text-xs',
   icon: 'size-8 justify-center',
+  /** Full width, left aligned (the sidebar's Log out). */
+  block: 'h-8 w-full justify-start gap-2 px-2.5 text-sm',
 }
 
 export type ButtonVariant = keyof typeof BUTTON_VARIANTS

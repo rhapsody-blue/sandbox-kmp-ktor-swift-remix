@@ -6,7 +6,10 @@ import { createCookieSessionStorage } from 'remix/session-storage/cookie'
 
 const DEVELOPMENT_SECRET = 'development-only-session-secret'
 
-/** The signed session cookie that holds the CSRF token. `SESSION_SECRET` is required in production. */
+/**
+ * The signed session cookie that holds the CSRF token and, once signed in, the API tokens (HttpOnly,
+ * so page scripts never see them). `SESSION_SECRET` is required in production.
+ */
 export function createSessionCookie(): Cookie {
   let secret = process.env.SESSION_SECRET
   if (!secret) {
