@@ -1,7 +1,7 @@
 import { serve } from 'remix/node-fetch-server'
 
 import { assets } from './app/assets.ts'
-import { router } from './app/router.ts'
+import { router } from './app/router.tsx'
 
 const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 3010
 const hmrProxyPort = process.env.HMR_PROXY_PORT

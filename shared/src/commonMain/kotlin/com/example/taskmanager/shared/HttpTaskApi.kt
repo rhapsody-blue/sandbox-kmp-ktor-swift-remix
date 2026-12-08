@@ -56,7 +56,8 @@ class HttpTaskApi(baseUrl: String, private val client: HttpClient = HttpClient()
             text = response.bodyAsText()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (!isTransportFailure(e)) throw e
             // Only the exception type: messages can contain URLs or response data.
             throw ApiError.Transport(e::class.simpleName ?: "request failed")
         }
@@ -86,3 +87,10 @@ class HttpTaskApi(baseUrl: String, private val client: HttpClient = HttpClient()
     @Serializable
     private class ErrorBody(val error: String? = null, val issues: List<ValidationIssue>? = null)
 }
+
+/**
+ * Whether [error], thrown while sending a request or reading its body, means the request didn't
+ * complete. Exceptions on every platform; on JS also `Error`, which Ktor's Js engine throws when
+ * `fetch` fails ("Fail to fetch").
+ */
+internal expect fun isTransportFailure(error: Throwable): Boolean

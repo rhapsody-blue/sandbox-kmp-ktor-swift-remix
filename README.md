@@ -14,8 +14,8 @@ app, and a Remix 3 web app.
 | `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
 | `openapi/openapi.yaml` | API contract, served by Swagger UI |
 
-Status: Phase 2 (task API on PostgreSQL). The web and iOS shells still use
-in-memory sample tasks; they move to the API in Phases 3 and 4.
+Status: Phase 3 (web app on the task API). The iOS shell still uses in-memory
+sample tasks; it moves to the API in Phase 4.
 
 ## Requirements
 
@@ -36,6 +36,11 @@ docker compose up
 | <http://localhost:3010/> | Web app |
 | <http://localhost:3011/api/health> | API health check |
 | <http://localhost:8085/> | Swagger UI for `openapi/openapi.yaml` (proxies `/api/` to the API) |
+
+The web app renders every page on the server and uses plain HTML forms, so it
+works without JavaScript. Its forms are protected against CSRF with a signed
+session cookie; outside development (`npm start`), set `SESSION_SECRET` to a
+random string.
 
 Host ports are chosen so this sandbox can run next to the others: web 3010,
 API 3011, PostgreSQL 5440, Swagger UI 8085. The web server restarts on source
