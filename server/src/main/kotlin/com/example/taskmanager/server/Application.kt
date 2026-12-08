@@ -1,45 +1,57 @@
 package com.example.taskmanager.server
 
-import io.ktor.http.HttpStatusCode
+import com.example.taskmanager.server.tasks.taskRoutes
+import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.plugins.callid.CallId
+import io.ktor.server.plugins.callid.callIdMdc
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
-
-@Serializable
-data class ErrorBody(val error: String)
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.slf4j.event.Level
 
 @Serializable
 data class HealthBody(val status: String)
 
 fun main() {
-    val port = System.getenv("PORT")?.toInt() ?: 3011
-    embeddedServer(Netty, port = port, host = "0.0.0.0", module = Application::module).start(wait = true)
+    val config = Config.fromEnv()
+    val database = AppDatabase(config.database)
+    database.migrate()
+    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { module(database.exposed) }.start(wait = true)
 }
 
-fun Application.module() {
+fun Application.module(database: Database) {
     install(ContentNegotiation) { json() }
-    install(StatusPages) {
-        status(HttpStatusCode.NotFound) { call, status ->
-            if (call.request.path().startsWith("/api")) call.respond(status, ErrorBody("Not Found"))
-        }
-        exception<Throwable> { call, cause ->
-            call.application.environment.log.error("Unhandled ${cause::class.simpleName}")
-            call.respond(HttpStatusCode.InternalServerError, ErrorBody("Internal Server Error"))
-        }
+    install(CallId) {
+        // Keep the client's X-Request-ID if it sent a sane one, otherwise make one; echo it back.
+        retrieveFromHeader(HttpHeaders.XRequestId)
+        generate { Uuid.random().toString() }
+        verify { it.length in 1..200 && it.all { c -> c.isLetterOrDigit() || c in "-_.:" } }
+        replyToHeader(HttpHeaders.XRequestId)
     }
+    install(CallLogging) {
+        level = Level.INFO
+        callIdMdc("request_id")
+        // Method, path without the query string, and status: no bodies or query strings (they can hold secrets).
+        format { call -> "${call.request.httpMethod.value} ${call.request.path()} ${call.response.status()?.value}" }
+    }
+    installErrorHandling()
     routing {
         route("/api") {
             get("/health") { call.respond(HealthBody("ok")) }
+            taskRoutes(database)
         }
     }
 }

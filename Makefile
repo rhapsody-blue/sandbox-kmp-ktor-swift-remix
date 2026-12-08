@@ -7,7 +7,7 @@ export KONAN_DATA_DIR := $(CURDIR)/.konan
 GRADLE := ./gradlew --console=plain
 IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
 
-.PHONY: up down logs shared-js test test-kotlin test-web typecheck-web ios-project ios-build
+.PHONY: up down logs shared-js seed test test-kotlin test-api test-web typecheck-web ios-project ios-build
 
 up:
 	docker compose up -d
@@ -22,11 +22,21 @@ logs:
 shared-js:
 	$(GRADLE) :shared:exportToWeb
 
-test: test-kotlin test-web
+# Insert the sample tasks that are missing (idempotent). Needs `make up`.
+seed:
+	docker compose exec api ./gradlew --console=plain :server:seed
 
-# shared and presentation on jvm, js and iosSimulatorArm64; server on the JVM.
+test: test-kotlin test-api test-web
+
+# shared and presentation on jvm, js and iosSimulatorArm64.
 test-kotlin:
-	$(GRADLE) :shared:allTests :presentation:allTests :server:test
+	$(GRADLE) :shared:allTests :presentation:allTests
+
+# Server tests need PostgreSQL, so they run in the api container (the only Gradle container) against
+# the tmpfs postgres-test service. Needs `make up`.
+test-api:
+	docker compose --profile test up -d --wait postgres-test
+	docker compose exec api ./gradlew --console=plain :server:test
 
 # The web container's node_modules volume is filled by `npm ci` on first use.
 WEB_RUN := docker compose run --rm --no-deps web sh -c '[ -d node_modules/remix ] || npm ci; exec "$$@"' --

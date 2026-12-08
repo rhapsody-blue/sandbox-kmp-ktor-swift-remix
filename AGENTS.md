@@ -11,7 +11,7 @@ A task management demo with the same CRUD features and a similar (simple) UI as 
 
 - `shared/`: KMP library (jvm, iosArm64, iosSimulatorArm64, js) with the task model, request bodies, validation, and the API client (`TaskApi`, `HttpTaskApi`, `InMemoryTaskApi`). Used by the server (JVM), the iOS app (Swift export), and the web app (Kotlin/JS).
 - `presentation/`: KMP library (jvm, iOS) with the screen state logic (androidx `ViewModel` + `StateFlow`). The iOS app uses it now; a future Android app can use it as is.
-- `server/`: Ktor API (JVM). PostgreSQL comes in Phase 2.
+- `server/`: Ktor task CRUD API (JVM) on PostgreSQL (Exposed, Flyway).
 - `web/`: Remix 3 web app (server-rendered, plain forms). An npm project outside the Gradle build that imports `shared`'s Kotlin/JS output.
 - `ios/`: SwiftUI app (XcodeGen project) on top of `presentation` and `shared`.
 - `openapi/openapi.yaml`: the API contract, copied from `sandbox-swift-axum` before it added authentication (commit `ab192b3`).
@@ -22,7 +22,7 @@ A task management demo with the same CRUD features and a similar (simple) UI as 
 | --- | --- | --- |
 | 0 | Toolchain, scaffold, Compose, and checks of the risky integrations (iOS state logic in Kotlin, Kotlin/JS from Remix, Remix 3 basics, `<dialog>`, Gradle in container and host) | Done |
 | 1 | `shared` (model, validation, HTTP client) and `presentation` (list, detail, form ViewModels) | Done |
-| 2 | Task CRUD API (Ktor, Exposed, Flyway, PostgreSQL) | |
+| 2 | Task CRUD API (Ktor, Exposed, Flyway, PostgreSQL) | Done |
 | 3 | Web app (Remix 3) | |
 | 4 | iOS app (SwiftUI) | |
 | 5 | Quality tools and docs | |
@@ -46,14 +46,16 @@ Specs shared with the other sandboxes:
 | Remix | 3.4.0 | Node 24 in the container |
 | Tailwind CSS | 4.3.5 | standalone CLI, no PostCSS |
 | TypeScript | 7.0.2 | type checking only; Node runs `.ts` through `remix/node-tsx` |
-| PostgreSQL / Swagger UI | 17 / 5.32.0 | |
+| Exposed / Flyway | 1.6.1 / 13.13.0 | Exposed 1.x packages are `org.jetbrains.exposed.v1.*` |
+| PostgreSQL / JDBC driver / HikariCP | 17 / 42.7.15 / 7.1.0 | |
+| Swagger UI | 5.32.0 | |
 | Xcode / XcodeGen | 27.2 / 2.49.0 | iOS 18 deployment target (Swift export needs it) |
 
 Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions), and `compose.yaml`.
 
 ## Runtime and Gradle
 
-- Compose services: `api` (the only container that runs Gradle: it builds `shared`'s JS library into `web/vendor/shared`, then runs `:server:run`; host port 3011), `web` (Node 24, `npm ci && npm run dev`, host port 3010, starts once `api` is healthy), `postgres` (host port 5440, database `sandbox_kmp_ktor_swift_remix_development`), `openapi` (Swagger UI, host port 8085; its nginx template proxies `/api/` to `api:3011`).
+- Compose services: `api` (the only container that runs Gradle: it builds `shared`'s JS library into `web/vendor/shared`, then runs `:server:run`; host port 3011), `web` (Node 24, `npm ci && npm run dev`, host port 3010, starts once `api` is healthy), `postgres` (host port 5440, database `sandbox_kmp_ktor_swift_remix_development`), `postgres-test` (profile `test`, tmpfs, no host port; only for the server tests), `openapi` (Swagger UI, host port 8085; its nginx template proxies `/api/` to `api:3011`; it mounts the `openapi/` directory, because a single-file bind mount goes stale when the file is replaced).
 - Gradle runs on the host too, because the iOS build needs Xcode. The `api` container lays named volumes over `.gradle/`, `.kotlin/`, and every `build/` directory, so host and container builds never share outputs and can run at the same time (checked in Phase 0). Add a new Gradle module's `build/` to those volumes. Never run Gradle in a second container on the same volumes: Gradle's file locks don't work across containers (the lock owner is pinged over localhost).
 - `kotlin.native.ignoreDisabledTargets=true` (`gradle.properties`) keeps Linux builds quiet about the iOS targets they skip.
 - On the host, `KONAN_DATA_DIR` points at the repo's gitignored `.konan/` (the Makefile and the Xcode build phase set it), so nothing lands in `~/.konan`.
@@ -77,7 +79,20 @@ Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions
   - `TaskDetailViewModel(api, id, initial)`: `TaskDetailUiState` (`Loading` / `Loaded(task)` / `NotFound` / `Failed`); `initial` shows at once; a failed refresh keeps the task. `taskSaved(task)` takes the edit form's result. `delete()` sets `isDeleted` (the screen closes) or `deleteError`.
   - `TaskFormViewModel(api, task)`: create (`task == null`) or edit. `TaskFormState` holds the fields, per-field errors, `formError`, `isSubmitting`, and `savedTask` (the form closes when set). `submit()` trims, validates with `TaskValidator` first, then creates (empty description left out) or updates all three fields (empty description cleared); API issues go to their fields and other paths to `formError`. `navigationTitle` / `subtitle` / `submitLabel` / `statuses` for the views.
   - `clearViewModel(viewModel)` for Swift (see below). Tests use `FakeTaskApi` (fails the next call on demand) with `Dispatchers.Main` set to an unconfined test dispatcher.
-- `server/`: `Application.kt` (`main` reads `PORT`, default 3011; `Application.module()` installs JSON and StatusPages: unknown `/api/*` → 404 `{"error":"Not Found"}`, uncaught exceptions → 500 `{"error":"Internal Server Error"}` with only the exception class logged). Tests use Ktor's `testApplication`.
+
+## Server
+
+`server/src/main/kotlin/com/example/taskmanager/server/` implements `openapi/openapi.yaml` with the behavior of sandbox-swift-axum (its `tests/tasks.rs` is ported):
+
+- `Config.kt`: `PORT` (default 3011) and `DATABASE_URL` (`postgresql://user:password@host:port/db`, turned into a JDBC URL; `toString` hides the credentials).
+- `Database.kt`: `AppDatabase` (HikariCP pool, Exposed `Database`, `migrate()` runs Flyway). `main` migrates before it starts serving. Flyway needs two connections (one holds its lock), so a pool of 1 hangs.
+- `Application.kt`: `Application.module(database)` installs JSON, `CallId` (reuses a valid `X-Request-ID` or generates one, echoes it, and puts it in the log MDC as `request_id`), `CallLogging` (`METHOD path status`), error handling, and the routes.
+- `Errors.kt`: `AppError` (`NotFound`, `MalformedJson`, `Validation(issues)`) mapped by StatusPages to the contract's bodies. Unknown `/api/*` → 404 `{"error":"Not Found"}`. Anything else → 500 `{"error":"Internal Server Error"}`, logged as `request.failed error_kind=...` (the exception class, or `db.<SQLState>`), never the message.
+- `tasks/TaskRequests.kt`: request bodies are parsed from `JsonElement` by hand, so every issue is reported at once and an absent field differs from `null`. Limits and messages come from `TaskValidator` in `shared`; the title is trimmed; unknown keys (and `status` on create) are ignored; `description: null` clears on update but is rejected on create. `PUT` validates before it looks up the task.
+- `tasks/TasksTable.kt` (Exposed DSL, no DAO), `tasks/TaskRepository.kt` (queries in `suspendTransaction` on `Dispatchers.IO`; UUIDv7 ids; timestamps truncated to microseconds, PostgreSQL's precision), `tasks/TaskResponse.kt` (timestamps as `yyyy-MM-ddTHH:mm:ss.SSSZ`), `tasks/TaskRoutes.kt` (a non-UUID id is a 404; logs `task.created` / `task.updated` / `task.deleted` with `task_id`).
+- `Seed.kt`: `:server:seed` (`make seed`) inserts the sample tasks whose titles are missing.
+- Schema: Flyway migrations in `src/main/resources/db/migration` are the source of truth (`V<n>__name.sql`; never edit an applied one). `TasksTable` mirrors them, including the index and the CHECK constraints (which back up the validation), and `DatabaseSchemaTest` fails when Exposed's `MigrationUtils` finds a difference.
+- Tests (`make test-api`) run in the `api` container, the only Gradle container, against `postgres-test` (`TEST_DATABASE_URL`). `testApp {}` (`TestApp.kt`) creates a fresh `test_<uuid>` database per test, migrates it, and runs Ktor's `testApplication`, so tests need no cleanup. `HttpTaskApiTest` runs `shared`'s `HttpTaskApi` against the real routes through the test client. Test logging is at WARN (`logback-test.xml`); the two `request.failed error_kind=db.42P01` lines come from the tests that drop the table on purpose.
 
 ## iOS and Swift export
 

@@ -19,8 +19,31 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.ktor.server.call.id)
+    implementation(libs.ktor.server.call.logging)
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.java.time)
+    implementation(libs.flyway.core)
+    runtimeOnly(libs.flyway.database.postgresql)
+    implementation(libs.postgresql)
+    implementation(libs.hikari)
     implementation(libs.logback.classic)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.exposed.migration.jdbc)
+}
+
+tasks.test {
+    // The integration tests need TEST_DATABASE_URL (set in the api container): see TestApp.
+    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
+// Idempotent development data: `./gradlew :server:seed` (DATABASE_URL must be set).
+tasks.register<JavaExec>("seed") {
+    group = "application"
+    description = "Inserts the sample tasks that are missing."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "com.example.taskmanager.server.SeedKt"
 }

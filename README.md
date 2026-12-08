@@ -14,8 +14,8 @@ app, and a Remix 3 web app.
 | `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
 | `openapi/openapi.yaml` | API contract, served by Swagger UI |
 
-Status: Phase 1 (shared code and screen logic). The web and iOS shells use
-in-memory sample tasks; the task API comes in Phase 2.
+Status: Phase 2 (task API on PostgreSQL). The web and iOS shells still use
+in-memory sample tasks; they move to the API in Phases 3 and 4.
 
 ## Requirements
 
@@ -45,6 +45,15 @@ changes. After changing `shared`, rebuild its JavaScript output for the web app:
 make shared-js
 ```
 
+Sample tasks for the API (adds only the missing ones, so it can be run again):
+
+```sh
+make seed
+```
+
+The API applies its database migrations (`server/src/main/resources/db/migration`)
+on startup. After changing server code, restart it with `docker compose restart api`.
+
 ## iOS app
 
 Generate the Xcode project, then build and run the `TaskManager` scheme in
@@ -69,5 +78,11 @@ make test
 ```
 
 This runs the Kotlin tests on the host (`shared` and `presentation` on JVM,
-JS, and the iOS simulator; `server` on the JVM) and the web tests in the
-`web` container.
+JS, and the iOS simulator), the server tests in the `api` container, and the
+web tests in the `web` container. The server tests need `docker compose up`
+running; they start a throwaway PostgreSQL (`postgres-test`, in memory) and
+create a fresh database per test. To run only them:
+
+```sh
+make test-api
+```
