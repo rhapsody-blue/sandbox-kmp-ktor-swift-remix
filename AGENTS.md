@@ -1,0 +1,84 @@
+# Agent guidance
+
+## Documentation maintenance
+
+- Keep `README.md` (how to run things) and this file (how the code is organized and why) in sync with the code. Update them in the same change that makes them stale.
+- All comments and strings in source code are in English.
+
+## Project overview
+
+A task management demo with the same CRUD features and a similar (simple) UI as `sandbox-swift`, `sandbox-swift-axum`, and `sandbox-bun-hono-react-router`, built on Kotlin Multiplatform:
+
+- `shared/`: KMP library (jvm, iosArm64, iosSimulatorArm64, js) with the task model, validation, and the `TaskApi` interface. Used by the server (JVM), the iOS app (Swift export), and the web app (Kotlin/JS).
+- `presentation/`: KMP library (jvm, iOS) with the screen state logic (androidx `ViewModel` + `StateFlow`). The iOS app uses it now; a future Android app can use it as is.
+- `server/`: Ktor API (JVM). PostgreSQL comes in Phase 2.
+- `web/`: Remix 3 web app (server-rendered, plain forms). An npm project outside the Gradle build that imports `shared`'s Kotlin/JS output.
+- `ios/`: SwiftUI app (XcodeGen project) on top of `presentation` and `shared`.
+- `openapi/openapi.yaml`: the API contract, copied from `sandbox-swift-axum` before it added authentication (commit `ab192b3`).
+
+### Roadmap
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 0 | Toolchain, scaffold, Compose, and checks of the risky integrations (iOS state logic in Kotlin, Kotlin/JS from Remix, Remix 3 basics, `<dialog>`, Gradle in container and host) | Done |
+| 1 | `shared` (model, validation, HTTP client) and `presentation` (list, detail, form ViewModels) | |
+| 2 | Task CRUD API (Ktor, Exposed, Flyway, PostgreSQL) | |
+| 3 | Web app (Remix 3) | |
+| 4 | iOS app (SwiftUI) | |
+| 5 | Quality tools and docs | |
+| 6 (optional) | Authentication | |
+
+Specs shared with the other sandboxes:
+
+- Task fields `id`, `title`, `description`, `status`, `priority`, `dueDate`, `createdAt`, `updatedAt`. The UI edits only title, description, and status.
+- `status` is `TODO` / `IN_PROGRESS` / `DONE`, labeled "To do" / "In progress" / "Done".
+- The title is trimmed, then required with 1–200 characters (code points). The description is optional, with at most 2000 characters.
+
+## Versions
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| Kotlin | 2.5.0 | Swift export is Beta in 2.5 |
+| Gradle | 9.9.3 (wrapper, SHA-256 pinned) | JDK 21 (Temurin) on the host and in the container |
+| kotlinx.coroutines / kotlinx.serialization | 1.11.0 / 1.13.0 | |
+| Ktor | 3.6.2 | server (Netty) and client (Js engine for now) |
+| androidx.lifecycle (KMP) | 2.11.1 | `ViewModel`, `viewModelScope` |
+| Remix | 3.4.0 | Node 24 in the container |
+| Tailwind CSS | 4.3.5 | standalone CLI, no PostCSS |
+| TypeScript | 7.0.2 | type checking only; Node runs `.ts` through `remix/node-tsx` |
+| PostgreSQL / Swagger UI | 17 / 5.32.0 | |
+| Xcode / XcodeGen | 27.2 / 2.49.0 | iOS 18 deployment target (Swift export needs it) |
+
+Versions live in `gradle/libs.versions.toml`, `web/package.json` (exact versions), and `compose.yaml`.
+
+## Runtime and Gradle
+
+- Compose services: `api` (the only container that runs Gradle: it builds `shared`'s JS library into `web/vendor/shared`, then runs `:server:run`; host port 3011), `web` (Node 24, `npm ci && npm run dev`, host port 3010, starts once `api` is healthy), `postgres` (host port 5440, database `sandbox_kmp_ktor_swift_remix_development`), `openapi` (Swagger UI, host port 8085; its nginx template proxies `/api/` to `api:3011`).
+- Gradle runs on the host too, because the iOS build needs Xcode. The `api` container lays named volumes over `.gradle/`, `.kotlin/`, and every `build/` directory, so host and container builds never share outputs and can run at the same time (checked in Phase 0). Add a new Gradle module's `build/` to those volumes. Never run Gradle in a second container on the same volumes: Gradle's file locks don't work across containers (the lock owner is pinged over localhost).
+- `kotlin.native.ignoreDisabledTargets=true` (`gradle.properties`) keeps Linux builds quiet about the iOS targets they skip.
+- On the host, `KONAN_DATA_DIR` points at the repo's gitignored `.konan/` (the Makefile and the Xcode build phase set it), so nothing lands in `~/.konan`.
+- `kotlin-js-store/yarn.lock` is Kotlin/JS's lock file for the npm packages Gradle installs (test runner, `ws`); it is committed. After changing JS dependencies, run `./gradlew kotlinUpgradeYarnLock` on its own.
+
+## Kotlin modules
+
+- `shared/src/commonMain`: `TaskItem` (named so it doesn't clash with Swift's `Task`), `TaskStatus`, `ValidationIssue`, `TaskValidator`, `ApiError` (sealed), `TaskApi`, `InMemoryTaskApi`.
+- `shared/src/iosMain/SwiftNames.kt`, `presentation/src/iosMain/SwiftNames.kt`: Swift-only aliases (see Swift export below).
+- `shared/src/jsMain/JsExports.kt`: the whole JS surface (see Kotlin/JS below).
+- `presentation/src/commonMain`: `TaskListViewModel` (`TaskListUiState` sealed interface: `Loading` / `Empty` / `Loaded` / `Failed`; `alert`), `TaskFormViewModel` (`TaskFormState`), and `clearViewModel(viewModel)`.
+- `server/`: `Application.kt` (`main` reads `PORT`, default 3011; `Application.module()` installs JSON and StatusPages: unknown `/api/*` → 404 `{"error":"Not Found"}`, uncaught exceptions → 500 `{"error":"Internal Server Error"}` with only the exception class logged). Tests use Ktor's `testApplication`.
+
+## iOS and Swift export
+
+- `presentation` has `xcodeIntegration {}`; the Xcode pre-build script runs `./gradlew :presentation:embedSwiftExportForXcode`, which also exports `shared` (an `api` dependency) as the Swift module `Shared`. `ENABLE_USER_SCRIPT_SANDBOXING = NO` is required. `ios/TaskManager.xcodeproj` is generated by XcodeGen and not committed.
+- SwiftUI bridge per screen: a `@MainActor @Observable` model owns the Kotlin ViewModel, mirrors each `StateFlow` in `.task {}` with `for try await value in flow.asAsyncSequence()`, and calls `clearViewModel(viewModel:)` from an `isolated deinit` (Swift has no `ViewModelStoreOwner`). Views switch over `state.sealedType()` exhaustively; each case's payload is `.value`.
+- Text fields own their text in SwiftUI `@State` and push changes with `.onChange` to the ViewModel's setters. Don't bind a `TextField` straight to a Kotlin `StateFlow`.
+- Swift export pitfalls: a Kotlin property named `description` is silently dropped (it clashes with Swift's `description`), so iOS code reads `descriptionText` from the `iosMain` aliases. Kotlin classes are not `Sendable`. `kotlin.time.Instant` is exported as a class, enums as Swift enums, `suspend` functions as `async throws`.
+
+## Kotlin/JS and the web app
+
+- `shared`'s `js` target builds a Node ES module library with TypeScript declarations (`task-manager-shared.mjs` / `.d.mts`, ES2020). `:shared:exportToWeb` syncs it to `web/vendor/shared` (gitignored), and `web/package.json` maps it to the subpath import `#shared`. No npm install is needed after rebuilding, and `node --watch` restarts the server when it changes.
+- `JsExports.kt` keeps the JS surface small and JS-friendly: `JsTask` (strings instead of `Instant`, `status` plus `statusLabel`), `JsTaskApi` (its `suspend` methods become `Promise`-returning methods), `validateTask`, `fetchHealth` (Ktor client, Js engine), and `JsApiError` (an `Error` subclass with `kind` `"notFound"` / `"validation"` / `"http"` / `"transport"`, `issues`, `status`; check it with `instanceof`). Don't `@JsExport` common types directly: `List` and `Instant` don't map well.
+- `web/` follows the `remix new` layout: `app/routes.ts` (route contract), `app/router.ts` (middleware: static files, form data, method override, render; `defaultHandler` returns a plain 404), `app/actions/` (controllers and pages), `app/data/task-api.ts` (the `shared` API instance and `API_URL`). The installed Remix docs are the reference: `web/node_modules/remix/INDEX.md`, and the skill in `web/.agents/skills/remix/SKILL.md`.
+- Pages are plain server-rendered HTML with no browser script: forms post and redirect (303), validation failures re-render with 422, `DELETE` comes from a hidden `_method` field. The Remix browser runtime is left out on purpose: once `run()` boots, form posts become in-place frame navigations and an open `<dialog>` stays open over the updated page. Add it only together with a `clientEntry` that needs it.
+- Confirmations use a native `<dialog>` opened and closed with Invoker Commands (`commandfor` / `command="show-modal"` / `"close"`), no JavaScript.
+- Styles: Tailwind's CLI builds `app/styles/app.css` into `app/styles/public/app.css` (gitignored), which the asset server serves.

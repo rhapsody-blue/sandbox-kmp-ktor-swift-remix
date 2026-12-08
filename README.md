@@ -1,0 +1,73 @@
+# sandbox-kmp-ktor-swift-remix
+
+Task management app with the same CRUD features and a similar UI as
+`sandbox-swift`, `sandbox-swift-axum`, and `sandbox-bun-hono-react-router`,
+built on Kotlin Multiplatform: shared Kotlin code for a Ktor API, a SwiftUI iOS
+app, and a Remix 3 web app.
+
+| Directory | What |
+| --- | --- |
+| `shared/` | Kotlin Multiplatform library: task model, validation, API client (JVM, iOS, JS) |
+| `presentation/` | Kotlin Multiplatform screen state logic (ViewModels) for iOS (and Android later) |
+| `server/` | Ktor API (JVM) |
+| `web/` | Remix 3 web app (server-rendered), using `shared` through Kotlin/JS |
+| `ios/` | SwiftUI iOS app (XcodeGen), using `presentation` and `shared` through Swift export |
+| `openapi/openapi.yaml` | API contract, served by Swagger UI |
+
+Status: Phase 0 (scaffold and integration checks). The web and iOS shells use
+in-memory sample tasks; the task API comes in Phase 2.
+
+## Requirements
+
+- Docker Desktop (or another Docker Compose-compatible engine) for the API, the web app, PostgreSQL, and Swagger UI.
+- JDK 21 on the host (for example `brew install --cask temurin@21`) for Gradle; the iOS build runs Kotlin/Native on the host.
+- Xcode 27 or later with an iOS simulator, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`), for the iOS app.
+
+## Getting started
+
+Start everything (the first start downloads Gradle and dependencies and takes a few minutes):
+
+```sh
+docker compose up
+```
+
+| URL | What |
+| --- | --- |
+| <http://localhost:3010/> | Web app |
+| <http://localhost:3011/api/health> | API health check |
+| <http://localhost:8085/> | Swagger UI for `openapi/openapi.yaml` (proxies `/api/` to the API) |
+
+Host ports are chosen so this sandbox can run next to the others: web 3010,
+API 3011, PostgreSQL 5440, Swagger UI 8085. The web server restarts on source
+changes. After changing `shared`, rebuild its JavaScript output for the web app:
+
+```sh
+make shared-js
+```
+
+## iOS app
+
+Generate the Xcode project, then build and run the `TaskManager` scheme in
+Xcode (iOS 18 or later). The build runs Gradle to compile the Kotlin code first.
+
+```sh
+make ios-project
+```
+
+```sh
+open ios/TaskManager.xcodeproj
+```
+
+Kotlin/Native keeps its toolchain in the repo's `.konan/` (gitignored, about
+1.6 GB); Gradle's caches are in `~/.gradle` on the host and in Docker volumes for
+the container.
+
+## Tests
+
+```sh
+make test
+```
+
+This runs the Kotlin tests on the host (`shared` and `presentation` on JVM,
+JS, and the iOS simulator; `server` on the JVM) and the web tests in the
+`web` container.

@@ -1,0 +1,5 @@
+node_modules/
+/vendor/
+/app/styles/public/
+tmp/
+.DS_Store

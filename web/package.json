@@ -1,0 +1,27 @@
+{
+  "name": "sandbox-kmp-ktor-swift-remix-web",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#shared": "./vendor/shared/task-manager-shared.mjs"
+  },
+  "scripts": {
+    "dev": "npm run css -- --watch=always & NODE_ENV=development node --watch --import remix/node-tsx server.ts",
+    "start": "npm run css -- --minify && NODE_ENV=production node --import remix/node-tsx server.ts",
+    "css": "tailwindcss --input app/styles/app.css --output app/styles/public/app.css",
+    "test": "NODE_ENV=test remix test",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=24.3.0"
+  },
+  "dependencies": {
+    "remix": "3.4.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "24.19.4",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  }
+}

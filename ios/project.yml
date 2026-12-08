@@ -1,0 +1,33 @@
+# XcodeGen spec. TaskManager.xcodeproj is generated from this file and is not
+# committed: run `xcodegen generate` in ios/ after cloning or editing it.
+name: TaskManager
+options:
+  bundleIdPrefix: com.example.sandboxkmp
+  deploymentTarget:
+    iOS: "18.0" # Swift export needs iOS 18 or later
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  TaskManager:
+    type: application
+    platform: iOS
+    sources:
+      - TaskManager
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Task Manager
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # The Gradle build phase writes outside the sandbox (Gradle and Kotlin/Native caches).
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Compile Kotlin (Swift export)
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          export KONAN_DATA_DIR="$SRCROOT/../.konan"
+          ./gradlew --console=plain :presentation:embedSwiftExportForXcode

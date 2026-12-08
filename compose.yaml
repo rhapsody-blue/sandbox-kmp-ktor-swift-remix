@@ -1,0 +1,96 @@
+name: sandbox-kmp-ktor-swift-remix
+
+services:
+  # The only container that runs Gradle. Gradle also runs on the host (iOS needs Xcode), so this
+  # container keeps its own Gradle caches and build directories in named volumes laid over the bind
+  # mount: host and container never write to the same `build/`, `.gradle/` or `.kotlin/` and can
+  # build at the same time. Don't add a second Gradle container on these volumes: Gradle's file locks
+  # don't work across containers. Startup first builds shared's Kotlin/JS library into
+  # web/vendor/shared (web imports it as `#shared`); after changing shared, run
+  # `make shared-js` (host) or `docker compose exec api ./gradlew :shared:exportToWeb`.
+  api:
+    image: eclipse-temurin:21-jdk-noble
+    working_dir: /app
+    command: ["./gradlew", "--console=plain", ":shared:exportToWeb", ":server:run"]
+    volumes:
+      - .:/app
+      - gradle_home:/root/.gradle
+      - gradle_project:/app/.gradle
+      - kotlin_project:/app/.kotlin
+      - build_root:/app/build
+      - build_shared:/app/shared/build
+      - build_presentation:/app/presentation/build
+      - build_server:/app/server/build
+    ports:
+      - "3011:3011"
+    environment:
+      PORT: "3011"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sandbox_kmp_ktor_swift_remix_development
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3011/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 5m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    image: node:24-trixie-slim
+    working_dir: /app/web
+    command: ["sh", "-c", "npm ci && npm run dev"]
+    ports:
+      - "3010:3010"
+    volumes:
+      - .:/app
+      # Linux builds of native packages (Tailwind, esbuild) stay out of the host's node_modules.
+      - web_node_modules:/app/web/node_modules
+    environment:
+      PORT: "3010"
+      API_URL: http://api:3011
+    depends_on:
+      api:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sandbox_kmp_ktor_swift_remix_development
+    ports:
+      - "5440:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # Swagger UI for openapi/openapi.yaml; proxies /api/ to the API so "Try it out" works.
+  openapi:
+    image: swaggerapi/swagger-ui:v5.32.0
+    environment:
+      SWAGGER_JSON: /app/openapi.yaml
+    ports:
+      - "8085:8080"
+    volumes:
+      - ./openapi/openapi.yaml:/app/openapi.yaml:ro
+      - ./docker/openapi.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  gradle_home:
+  gradle_project:
+  kotlin_project:
+  build_root:
+  build_shared:
+  build_presentation:
+  build_server:
+  web_node_modules:
+  postgres_data:
